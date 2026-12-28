@@ -32,19 +32,31 @@ namespace ThermalAirflow.Tests
             opening.state = door;
             left.sides[2] = new Side(Piece.Wall("I2", 1.6f, OtherSide.Room), opening, Piece.Wall("I2", 1.6f, OtherSide.Room));
             right.sides[0] = Side.Shared(4);
-            return new Apartment { rooms = { left, right } };
+            return Insulated(left, right);
         }
 
-        static ComputeShader Shader(string name) =>
+        /// <summary>Everything around the rooms is as warm as they are, so nothing flows until something changes.</summary>
+        public static Apartment Insulated(params Room[] rooms) => new()
+        {
+            rooms = rooms.ToList(), airChangesPerHour = 0,
+            startTemperature = 20, outdoorTemperature = 20, neighbourTemperature = 20, unheatedTemperature = 20
+        };
+
+        public WallSolver Walls => runner.Walls;
+
+        public static ComputeShader Shader(string name) =>
             AssetDatabase.LoadAssetAtPath<ComputeShader>($"Assets/Simulator/Shaders/{name}.compute");
 
         public TestRun(Apartment apartment, float cell, params Fan[] fans)
         {
             apartment.fans = fans.ToList();
             Grid = new VoxelGrid(ApartmentLayout.Build(apartment), apartment.furniture, cell);
-            runner = new SimulationRunner(Shader("Airflow"), Shader("Temperature"), Grid, apartment);
+            runner = new SimulationRunner(Shader("Airflow"), Shader("Temperature"), Shader("Walls"), Grid, apartment);
             MaxDeviceSpeed = runner.MaxDeviceSpeed;
         }
+
+        /// <summary>Heat that left the air through walls and windows since the start, in J.</summary>
+        public double HeatLost;
 
         public FieldStats Advance(float seconds)
         {
@@ -52,6 +64,7 @@ namespace ThermalAirflow.Tests
             while (runner.Time < end - 1e-4)
             {
                 runner.Advance((float)(end - runner.Time));
+                HeatLost += Walls.ReadLosses().Sum() * runner.LastStep;
                 if (runner.Failed) break;
             }
             State = new Vector4[Grid.Count];

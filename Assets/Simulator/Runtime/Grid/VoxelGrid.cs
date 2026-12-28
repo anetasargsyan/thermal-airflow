@@ -110,6 +110,7 @@ namespace ThermalAirflow
         public bool Contains(Vector3Int c) =>
             c.x >= 0 && c.y >= 0 && c.z >= 0 && c.x < Size.x && c.y < Size.y && c.z < Size.z;
 
+        public LayoutRoom RoomAt(int zone) => rooms[zone];
         public CellKind Kind(int index) => (CellKind)(Cells[index] & 3u);
         public int Zone(int index) => (int)(Cells[index] >> ZoneShift & 255u);
         static uint Pack(CellKind kind, int zone) => (uint)kind | (uint)zone << ZoneShift;

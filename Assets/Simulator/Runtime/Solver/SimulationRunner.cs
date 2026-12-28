@@ -14,6 +14,7 @@ namespace ThermalAirflow
 
         readonly AirflowSolver solver;
         readonly TemperatureSolver temperature;
+        readonly WallSolver walls;
         readonly GridBuffers buffers;
         bool statsPending;
         float budget = 1, owed;
@@ -28,7 +29,7 @@ namespace ThermalAirflow
         /// <summary>Set when the numbers stopped making sense. The simulation pauses instead of showing nonsense.</summary>
         public bool Failed { get; private set; }
 
-        public SimulationRunner(ComputeShader airflow, ComputeShader heat, VoxelGrid grid, Apartment apartment)
+        public SimulationRunner(ComputeShader airflow, ComputeShader heat, ComputeShader wallHeat, VoxelGrid grid, Apartment apartment)
         {
             var faces = new List<FixedFace>();
             foreach (Fan fan in apartment.fans) fan.AddFaces(grid, faces);
@@ -39,18 +40,22 @@ namespace ThermalAirflow
             float reference = grid.OpenToOutside ? outdoors : start;
             buffers = new GridBuffers(grid, start, outdoors, TemperatureSolver.Expansion(reference) * (start - reference));
             solver = new AirflowSolver(airflow, buffers, faces);
-            temperature = new TemperatureSolver(heat, buffers, heating, reference);
+            temperature = new TemperatureSolver(heat, buffers, heating, reference)
+                { AirChangesPerHour = apartment.airChangesPerHour, Outdoors = outdoors };
+            walls = new WallSolver(wallHeat, buffers, apartment);
         }
 
         void Step(float dt)
         {
             temperature.MoveHeat(dt);
+            walls.Step(dt);
             solver.Step(dt, temperature.LiftWarmAir);
             LastStep = dt;
             Time += dt;
         }
 
         public GridBuffers Buffers => buffers;
+        public WallSolver Walls => walls;
 
         public void Update(float frameTime)
         {
@@ -97,6 +102,7 @@ namespace ThermalAirflow
         {
             solver.Dispose();
             temperature.Dispose();
+            walls.Dispose();
             buffers.Dispose();
         }
     }

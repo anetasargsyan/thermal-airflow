@@ -57,6 +57,8 @@ namespace ThermalAirflow
         readonly int heatedCount, transport, addHeat, buoyancy;
         readonly float reference;
 
+        public float AirChangesPerHour, Outdoors;
+
         /// <param name="reference">
         /// Temperature of air that neither rises nor sinks, in °C. With a window open this has to be the outdoor
         /// temperature, because the pressure outside is the zero that indoor pressure is measured from.
@@ -82,6 +84,8 @@ namespace ThermalAirflow
         public void MoveHeat(float dt)
         {
             Prepare(dt);
+            shader.SetFloat("_LeakRate", AirChangesPerHour / 3600f);
+            shader.SetFloat("_Outdoors", Outdoors);
             shader.SetBuffer(transport, "_Cells", buffers.Cells);
             shader.SetBuffer(transport, "_State", buffers.State);
             shader.SetBuffer(transport, "_Viscosity", buffers.Viscosity);

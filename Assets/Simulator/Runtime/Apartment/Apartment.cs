@@ -78,6 +78,8 @@ namespace ThermalAirflow
         /// <summary>Inside corner where the first side starts, in metres.</summary>
         public Vector2 origin;
         public List<Side> sides = new();
+        public string floor = "F1", ceiling = "C1";
+        public OtherSide below = OtherSide.Unheated, above = OtherSide.Neighbour;
     }
 
     /// <summary>A plain solid box, such as a wardrobe. Position is its lowest corner.</summary>
@@ -97,6 +99,15 @@ namespace ThermalAirflow
         public List<Fan> fans = new();
         public List<HeatSource> heatSources = new();
         /// <summary>°C.</summary>
-        public float startTemperature = 20, outdoorTemperature = 0;
+        public float startTemperature = 20, outdoorTemperature = 0, neighbourTemperature = 20, unheatedTemperature = 8;
+        /// <summary>Air that leaks in through gaps, as room volumes per hour. Only its heat is simulated.</summary>
+        public float airChangesPerHour = 0.3f;
+
+        public float TemperatureOf(OtherSide side) => side switch
+        {
+            OtherSide.Neighbour => neighbourTemperature,
+            OtherSide.Unheated => unheatedTemperature,
+            _ => outdoorTemperature
+        };
     }
 }

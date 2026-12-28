@@ -13,6 +13,8 @@ RWStructuredBuffer<float4> _StateOut;
 RWStructuredBuffer<float4> _StateInPlace;
 
 float _DeltaTime;
+float _LeakRate;       // Share of the air replaced per second.
+float _Outdoors;       // °C
 static const float AirDiffusivity = 2.1e-5;   // m²/s
 static const float AirViscosity = 1.5e-5;
 static const float TurbulentPrandtl = 0.85;
@@ -73,7 +75,7 @@ void Transport(uint3 id : SV_DispatchThreadID)
         float gain = 0.0;
         [loop] for (int axis = 0; axis < 3; axis++)
             gain += Inflow(c, axis, state.w) - Inflow(c + Axis[axis], axis, state.w);
-        state.w += gain * _DeltaTime / _CellSize;
+        state.w += gain * _DeltaTime / _CellSize + _LeakRate * _DeltaTime * (_Outdoors - state.w);
     }
     _StateOut[index] = state;
 }

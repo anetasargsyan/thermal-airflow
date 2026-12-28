@@ -153,6 +153,7 @@ MonoBehaviour:
   orbitCamera: {fileID: 1735073943}
   airflow: {fileID: 7200000, guid: cc1ee5b0d25fa47239cfacfe1a805b58, type: 3}
   temperature: {fileID: 7200000, guid: cee74bb13eb0b4c29b68b384b303f266, type: 3}
+  walls: {fileID: 7200000, guid: d23ba8e0885f4469ab002542f8a8d3da, type: 3}
   cellSize: 0.1
 --- !u!114 &1096280330
 MonoBehaviour:

@@ -25,8 +25,8 @@ namespace ThermalAirflow.Tests
             apartment.heatSources.Add(Heater(1000));
             using var run = new TestRun(apartment, cell);
             FieldStats stats = run.Advance(60);
-            TestContext.WriteLine($"{run.Heat(20) / 1000:F2} kJ of 60, {stats.MinTemperature:F2} to {stats.MaxTemperature:F2} °C, fastest {stats.MaxSpeed:F2} m/s");
-            Assert.AreEqual(60000, run.Heat(20), 600);
+            TestContext.WriteLine($"{run.Heat(20) / 1000:F2} kJ in air and {run.HeatLost / 1000:F2} in walls of 60, {stats.MinTemperature:F2} to {stats.MaxTemperature:F2} °C, fastest {stats.MaxSpeed:F2} m/s");
+            Assert.AreEqual(60000, run.Heat(20) + run.HeatLost, 300);
             Assert.Greater(stats.MinTemperature, 19.95f, "Warming never makes air colder");
         }
 
@@ -35,7 +35,7 @@ namespace ThermalAirflow.Tests
         {
             foreach (float watts in new[] { 1000f, -1000f })
             {
-                var apartment = new Apartment { rooms = { TestRun.Box("Room", 0, 3, 4) } };
+                Apartment apartment = TestRun.Insulated(TestRun.Box("Room", 0, 3, 4));
                 apartment.heatSources.Add(Heater(watts, watts > 0 ? 0.1f : 2.1f));
                 using var run = new TestRun(apartment, 0.1f);
                 run.Advance(40);
@@ -54,6 +54,7 @@ namespace ThermalAirflow.Tests
             Piece door = Piece.Opening("Door_Balcony_PVC");
             door.state = OpeningState.Open;
             apartment.rooms[0].sides[0] = new Side(Piece.Wall("E2", 1.5f), door, Piece.Wall("E2", 1.6f));
+            apartment.outdoorTemperature = 0;
             using var run = new TestRun(apartment, 0.1f);
             FieldStats stats = run.Advance(20);
             float low = run.Speed(new Vector3(0.1f, 0.3f, 1.95f)).x, high = run.Speed(new Vector3(0.1f, 2.0f, 1.95f)).x;

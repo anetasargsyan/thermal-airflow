@@ -46,13 +46,24 @@ namespace ThermalAirflow
         /// <summary>From outside to inside.</summary>
         public readonly WallLayer[] Layers;
         public readonly float Thickness;
+        /// <summary>Surface resistance on the room side and the far side, in m²K/W.</summary>
+        public readonly float NearSurface, FarSurface;
         /// <summary>m²K/W without surface resistances, for a solver that models the surface air itself.</summary>
         public readonly float LayerResistance;
         /// <summary>W/m²K including both surface resistances. Never combine with a separate surface model.</summary>
         public readonly float UValue;
 
         public WallType(string id, string name, bool inner, WallLook look, params WallLayer[] layers)
+            : this(id, name, inner, look, InsideSurface, inner ? InsideSurface : OutsideSurface, layers) { }
+
+        /// <summary>A floor or ceiling, with the same surface resistance on both sides.</summary>
+        public static WallType Slab(string id, string name, float surface, params WallLayer[] layers) =>
+            new(id, name, true, WallLook.Drywall, surface, surface, layers);
+
+        WallType(string id, string name, bool inner, WallLook look, float nearSurface, float farSurface, WallLayer[] layers)
         {
+            NearSurface = nearSurface;
+            FarSurface = farSurface;
             Id = id;
             Name = name;
             Inner = inner;
@@ -60,7 +71,7 @@ namespace ThermalAirflow
             Layers = layers;
             Thickness = layers.Sum(l => l.Thickness);
             LayerResistance = layers.Sum(l => l.Resistance);
-            UValue = 1f / (LayerResistance + InsideSurface + (inner ? InsideSurface : OutsideSurface));
+            UValue = 1f / (LayerResistance + NearSurface + FarSurface);
         }
     }
 
@@ -120,6 +131,25 @@ namespace ThermalAirflow
             new WallType("I2", "Inner stud wall, insulated", true, WallLook.Drywall,
                 new(Plasterboard, 12.5f), new(MineralWool, 75), new(Plasterboard, 12.5f))
         };
+
+        /// <summary>
+        /// Floors and ceilings, listed from the far side to the room. Not in the apartment plan: these are common
+        /// build-ups chosen as placeholders. Heat flowing down meets more surface resistance than heat flowing up.
+        /// </summary>
+        public static readonly IReadOnlyList<WallType> Slabs = new[]
+        {
+            WallType.Slab("F1", "Concrete floor, not insulated", 0.17f,
+                new(Concrete, 200), new(Render, 50)),
+            WallType.Slab("F2", "Concrete floor, insulated", 0.17f,
+                new(Concrete, 200), new(Polystyrene, 50), new(Render, 50)),
+            WallType.Slab("C1", "Concrete ceiling, not insulated", 0.10f,
+                new(Render, 50), new(Concrete, 200), new(Plaster, 15)),
+            WallType.Slab("C2", "Concrete ceiling, insulated", 0.10f,
+                new(Polystyrene, 150), new(Concrete, 200), new(Plaster, 15))
+        };
+
+        public static WallType Slab(string id) =>
+            Slabs.FirstOrDefault(s => s.Id == id) ?? throw new ArgumentException($"Unknown floor or ceiling type '{id}'");
 
         /// <summary>Ids match the model file names.</summary>
         public static readonly IReadOnlyList<OpeningType> Openings = new[]

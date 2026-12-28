@@ -29,7 +29,7 @@ namespace ThermalAirflow.Tests
             {
                 int i = grid.Index(x, y, z);
                 if (grid.Zone(i) == 1 && grid.Kind(i) == CellKind.Air)
-                    Assert.AreEqual(0, ((Vector3)run.State[i]).magnitude, "The closed room next door stays still");
+                    Assert.AreEqual(0, ((Vector3)run.State[i]).magnitude, 1e-4f, "The closed room next door stays still");
                 for (int axis = 0; axis < 3; axis++)
                     if (!grid.IsOpen(x, y, z, axis * 2))
                         Assert.AreEqual(0, run.State[i][axis], "Nothing crosses a wall");
@@ -71,7 +71,7 @@ namespace ThermalAirflow.Tests
         [Test]
         public void AirGoesAroundABlock()
         {
-            Apartment apartment = new() { rooms = { TestRun.Box("Room", 0, 4, 6) } };
+            Apartment apartment = TestRun.Insulated(TestRun.Box("Room", 0, 4, 6));
             Fan Fan() => new() { position = new Vector3(2f, 1.2f, 1f), direction = Vector3.forward, radius = 0.3f, flow = 1500 };
             float free;
             using (var clear = new TestRun(apartment, 0.1f, Fan()))

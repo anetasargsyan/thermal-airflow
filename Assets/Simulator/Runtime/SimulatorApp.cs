@@ -11,14 +11,16 @@ namespace ThermalAirflow
         static readonly float[] CellSizes = { 0.2f, 0.1f, 0.05f };
 
         public OrbitCamera orbitCamera;
-        public ComputeShader airflow, temperature;
+        public ComputeShader airflow, temperature, walls;
         [Tooltip("Cell size in metres")] public float cellSize = 0.1f;
 
-        static readonly Rect Panel = new(12, 12, 250, 260);
+        static readonly Rect Panel = new(12, 12, 250, 275);
 
         Apartment apartment;
         SimulationRunner simulation;
         string problem;
+        float heatLoss;
+        bool lossPending;
 
         void Start() => Load(SampleApartment.Create());
 
@@ -47,7 +49,7 @@ namespace ThermalAirflow
             {
                 float started = Time.realtimeSinceStartup;
                 var grid = new VoxelGrid(GetComponent<ApartmentView>().Layout, apartment.furniture, cellSize);
-                simulation = new SimulationRunner(airflow, temperature, grid, apartment);
+                simulation = new SimulationRunner(airflow, temperature, walls, grid, apartment);
                 slice.Show(simulation.Buffers);
                 Debug.Log($"[Simulator] Grid {grid.Size.x} × {grid.Size.y} × {grid.Size.z} at {cellSize * 100:F0} cm, " +
                           $"{grid.AirCells} air cells, {grid.Faces.Count} surface faces, " +
@@ -66,7 +68,18 @@ namespace ThermalAirflow
             while (simulation.Time < end && !simulation.Failed) simulation.Advance();
         }
 
-        void Update() => simulation?.Update(Time.unscaledDeltaTime);
+        void Update()
+        {
+            if (simulation == null) return;
+            simulation.Update(Time.unscaledDeltaTime);
+            if (lossPending || Time.frameCount % 30 != 0) return;
+            lossPending = true;
+            simulation.Walls.RequestLosses(losses =>
+            {
+                lossPending = false;
+                if (losses != null) heatLoss = losses.Sum();
+            });
+        }
 
         void OnDestroy() => simulation?.Dispose();
 
@@ -99,7 +112,7 @@ namespace ThermalAirflow
                 FieldStats stats = simulation.Stats;
                 GUILayout.Label($"Time {simulation.Time:F0} s, step {simulation.LastStep * 1000:F0} ms, {1 / Time.smoothDeltaTime:F0} fps\n" +
                                 $"Fastest air {stats.MaxSpeed:F2} m/s\n" +
-                                $"Air {stats.MinTemperature:F1} to {stats.MaxTemperature:F1} °C, mean {stats.MeanTemperature:F2} °C\nVolume error {stats.RmsDivergence:E1} 1/s");
+                                $"Air {stats.MinTemperature:F1} to {stats.MaxTemperature:F1} °C, mean {stats.MeanTemperature:F2} °C\nHeat into walls and windows {heatLoss:F0} W\nVolume error {stats.RmsDivergence:E1} 1/s");
                 if (simulation.Failed) GUILayout.Label("The simulation became unstable and stopped.");
             }
             if (problem != null) GUILayout.Label(problem);
