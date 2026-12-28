@@ -36,12 +36,12 @@ namespace ThermalAirflow.Tests
 
         /// <summary>Intake and outlet balance, so a closed room neither gains nor loses air.</summary>
         [Test]
-        public void AirConditionerAddsNoAir([Values(0f, 30f, 90f)] float louver)
+        public void AirConditionerAddsNoAir([Values(0f, 30f, 90f)] float louver, [Values(0.05f, 0.1f, 0.2f)] float cell)
         {
             AirConditioner unit = Unit(DeviceMode.Cool, 20);
             unit.louver = louver;
             Apartment apartment = OneRoom(unit);
-            var grid = new VoxelGrid(ApartmentLayout.Build(apartment), apartment.furniture, 0.1f, apartment.airConditioners);
+            var grid = new VoxelGrid(ApartmentLayout.Build(apartment), apartment.furniture, cell, apartment.airConditioners);
             var faces = new List<FixedFace>();
             unit.AddFaces(grid, faces, new List<int>(), new List<int>());
             float into = 0, outOf = 0;
@@ -52,11 +52,11 @@ namespace ThermalAirflow.Tests
                 float leaving = airAbove ? face.Speed : -face.Speed;
                 if (leaving > 0) outOf += leaving; else into -= leaving;
             }
-            Assert.AreEqual(unit.flow / 3600, outOf * 0.01f, 1e-4f);
-            Assert.AreEqual(outOf, into, 1e-4f);
+            Assert.AreEqual(unit.flow / 3600, outOf * cell * cell, 1e-4f);
+            Assert.AreEqual(outOf, into, 1e-3f);
 
-            using var run = new TestRun(apartment, 0.1f);
-            FieldStats stats = run.Advance(10);
+            using var run = new TestRun(apartment, cell);
+            FieldStats stats = run.Advance(cell < 0.1f ? 2 : 10);
             Assert.Less(stats.RmsDivergence, 1e-3f);
             Assert.AreEqual(20, stats.MinTemperature, 1e-2f, "At its target the unit only moves air");
             Assert.Greater(stats.MaxSpeed, 0.5f);

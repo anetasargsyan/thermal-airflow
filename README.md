@@ -56,6 +56,9 @@ Units are metres, seconds, °C and watts. Fan and AC flow is in m³/h.
 - **Sensors** record the temperature at a point. The graph shows every room's average and every sensor.
 - The speed buttons set the wanted pace. The panel shows the pace the GPU reaches.
 
+**[How accurate it is](docs/validation.md)** lists the measured errors and what is left out. Use 10 cm voxels or smaller for
+results you want to rely on.
+
 ## Changing the models
 
 Replace the FBX or texture files in `Assets/Simulator/Parts`, then choose **Thermal Airflow > Rebuild Parts Catalog**.

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace ThermalAirflow
@@ -33,6 +34,8 @@ namespace ThermalAirflow
         /// <summary>Seconds the unit takes to change its power.</summary>
         public float response = 20;
 
+        /// <summary>Metres. Sets how fast the air leaves, whatever the voxel size.</summary>
+        const float OutletHeight = 0.1f;
         public const float WattsPerBtuPerHour = 0.293071f;
 
         public float Capacity(float outdoors) => mode switch
@@ -80,15 +83,21 @@ namespace ThermalAirflow
                 var above = new Vector3Int(x, box.yMax, z);
                 if (IsAir(above)) intake.Add(grid.Index(above.x, above.y, above.z));
             }
+            // The outlet takes up the lower front edge, as many cells high and deep as the real one is.
+            int rows = Mathf.Clamp(Mathf.RoundToInt(OutletHeight / grid.CellSize), 1, Mathf.Min(box.size.y, box.size[axis]));
+            int inward = Forward ? -1 : 1;
+            var under = new List<int>();
             for (int i = box.min[across]; i < box.max[across]; i++)
             {
-                var cell = new Vector3Int(0, box.yMin, 0) { [axis] = front, [across] = i };
-                Vector3Int next = cell, below = cell;
-                next[axis] += Forward ? 1 : -1;
-                below.y--;
-                if (!IsAir(next) || !IsAir(below)) continue;
-                outlet.Add(grid.Index(cell.x, cell.y, cell.z));
-                ahead.Add(grid.Index(next.x, next.y, next.z));
+                Vector3Int At(int up, int back) => new(0, box.yMin + up, 0) { [axis] = front + back * inward, [across] = i };
+                if (Enumerable.Range(0, rows).Any(k => !IsAir(At(k, -1)) || !IsAir(At(-1, k)))) continue;
+                int Index(Vector3Int c) => grid.Index(c.x, c.y, c.z);
+                for (int up = 0; up < rows; up++)
+                {
+                    ahead.Add(Index(At(up, Forward ? -1 : 0)));
+                    under.Add(Index(At(0, up)));
+                    for (int back = 0; back < rows; back++) outlet.Add(Index(At(up, back)));
+                }
             }
             if (intake.Count == 0 || outlet.Count == 0) throw new LayoutException($"{name} needs free air above, below and in front of it.");
 
@@ -97,12 +106,11 @@ namespace ThermalAirflow
             // Splitting the flow between the front and the underside sends the jet off at the louver's angle.
             float angle = Mathf.Clamp(louver, 0, 90) * Mathf.Deg2Rad;
             float down = Mathf.Sin(angle) / (Mathf.Sin(angle) + Mathf.Cos(angle));
-            float speed = total / (outlet.Count * area);
-            for (int i = 0; i < outlet.Count; i++)
-            {
-                faces.Add(new FixedFace { Cell = Forward ? ahead[i] : outlet[i], Axis = axis, Speed = speed * (1 - down) * (Forward ? 1 : -1) });
-                faces.Add(new FixedFace { Cell = outlet[i], Axis = 1, Speed = -speed * down });
-            }
+            float speed = total / (ahead.Count * area), missing = Mathf.Max(0, rows * grid.CellSize / OutletHeight - 1);
+            void Blow(int cell, int along, float v) => faces.Add(new FixedFace
+                { Cell = cell, Axis = along, Speed = v, Push = v * v * missing / grid.CellSize });
+            foreach (int cell in ahead) Blow(cell, axis, speed * (1 - down) * (Forward ? 1 : -1));
+            foreach (int cell in under) Blow(cell, 1, -speed * down);
         }
     }
 }

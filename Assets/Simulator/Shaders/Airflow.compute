@@ -264,6 +264,16 @@ void ApplyFixedFaces(uint3 id : SV_DispatchThreadID)
         else if (face.y == 1u) state.y = speed;
         else state.z = speed;
         _StateInPlace[face.x] = state;
+
+        float push = asfloat(face.w);
+        if (push <= 0.0) continue;
+        uint layer = uint(GRID_SIZE.x * GRID_SIZE.y);
+        int3 at = int3(face.x % uint(GRID_SIZE.x), face.x % layer / uint(GRID_SIZE.x), face.x / layer);
+        int3 next = at + (speed > 0.0 ? 1 : -1) * Axis[face.y];
+        if (!FaceOpen(next, int(face.y))) continue;
+        float4 ahead = _StateInPlace[CellIndex(next)];
+        ahead.xyz += float3(Axis[face.y]) * (speed > 0.0 ? push : -push) * _DeltaTime;
+        _StateInPlace[CellIndex(next)] = ahead;
     }
 }
 

@@ -121,6 +121,8 @@ namespace ThermalAirflow
         }
 
         public float MaxDeviceSpeed => solver.MaxDeviceSpeed;
+        /// <summary>Red and black pass pairs of the pressure solve in each step.</summary>
+        public int PressureIterations { get => solver.Iterations; set => solver.Iterations = value; }
 
         public void Dispose()
         {

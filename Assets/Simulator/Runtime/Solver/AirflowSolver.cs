@@ -94,6 +94,7 @@ namespace ThermalAirflow
                 data[i * 4] = (uint)face.Cell;
                 data[i * 4 + 1] = (uint)face.Axis;
                 data[i * 4 + 2] = BitConverter.ToUInt32(BitConverter.GetBytes(face.Speed), 0);
+                data[i * 4 + 3] = BitConverter.ToUInt32(BitConverter.GetBytes(face.Push), 0);
                 MaxDeviceSpeed = Mathf.Max(MaxDeviceSpeed, Mathf.Abs(face.Speed));
             }
             fixedFaces.SetData(data);
@@ -136,6 +137,7 @@ namespace ThermalAirflow
             if (fixedCount > 0)
             {
                 shader.SetInt("_FixedFaceCount", fixedCount);
+                shader.SetBuffer(applyFixed, "_Cells", buffers.Cells);
                 shader.SetBuffer(applyFixed, "_FixedFaces", fixedFaces);
                 shader.SetBuffer(applyFixed, "_StateInPlace", buffers.State);
                 shader.Dispatch(applyFixed, 1, 1, 1);

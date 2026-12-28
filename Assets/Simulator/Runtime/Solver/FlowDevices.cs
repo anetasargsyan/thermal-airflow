@@ -9,6 +9,11 @@ namespace ThermalAirflow
     {
         public int Cell, Axis;
         public float Speed;
+        /// <summary>
+        /// m/s² given to the air just past the face, in the direction it blows. Makes up for a cell wider than the real
+        /// outlet, which would let the same volume leave too gently.
+        /// </summary>
+        public float Push;
     }
 
     /// <summary>

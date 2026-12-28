@@ -24,6 +24,7 @@ namespace ThermalAirflow
             AddToClassList("graph");
             area = this.Put(new VisualElement(), "graph-area");
             area.generateVisualContent += Paint;
+            area.RegisterCallback<GeometryChangedEvent>(_ => { if (end > 0) Labels(); });
         }
 
         public static Color Colour(int series) => Colours[series % Colours.Length];

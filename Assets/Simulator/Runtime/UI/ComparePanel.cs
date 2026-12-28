@@ -43,6 +43,7 @@ namespace ThermalAirflow
             bool busy = app.Comparison is { Finished: false };
             settings.Text("Compare", "title");
             settings.Text("Every case starts at the same temperature and runs for the same simulated time with the same voxels.", "quiet", "block");
+            if (app.cellSize > 0.15f) settings.Text("20 cm voxels are too coarse for an AC's air jet. Use 10 cm for results you want to rely on.", "problem");
             if (busy)
             {
                 progress = settings.Text("", "block");
