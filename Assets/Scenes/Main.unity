@@ -196,11 +196,17 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: ThermalAirflow::ThermalAirflow.GridSliceView
   shader: {fileID: 4800000, guid: e0c6a707ebe4a4aeba57b050aadb794c, type: 3}
+  volumeShader: {fileID: 4800000, guid: 390d633abf1fe47a78db2310c298dd64, type: 3}
+  shape: 1
   height: 1.1
   mode: 2
   fastest: 1
   coldest: 15
   warmest: 30
+  opacity: 0.7
+  hideDegrees: 0
+  hideSpeed: 0
+  ordinary: 20
 --- !u!1 &1128507944
 GameObject:
   m_ObjectHideFlags: 0

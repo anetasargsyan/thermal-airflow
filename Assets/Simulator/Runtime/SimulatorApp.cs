@@ -14,7 +14,7 @@ namespace ThermalAirflow
         public ComputeShader airflow, temperature, walls;
         [Tooltip("Cell size in metres")] public float cellSize = 0.1f;
 
-        static readonly Rect Panel = new(12, 12, 250, 275);
+        static readonly Rect Panel = new(12, 12, 250, 345);
 
         Apartment apartment;
         SimulationRunner simulation;
@@ -89,9 +89,29 @@ namespace ThermalAirflow
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
             GUILayout.BeginArea(Panel, GUI.skin.box);
             var slice = GetComponent<GridSliceView>();
-            slice.enabled = GUILayout.Toggle(slice.enabled, " Show simulation grid");
-            GUILayout.Label($"Slice height {slice.height:F2} m");
-            slice.height = GUILayout.HorizontalSlider(slice.height, 0.05f, 2.65f);
+            slice.shape = (GridShape)GUILayout.Toolbar((int)slice.shape, new[] { "Hide", "Slice", "All voxels" });
+            if (slice.shape == GridShape.All)
+            {
+                GUILayout.Label($"Cube size {slice.cubeSize * 100:F0}%");
+                slice.cubeSize = GUILayout.HorizontalSlider(slice.cubeSize, 0.1f, 1f);
+                GUILayout.Label($"Opacity {slice.opacity * 100:F0}%");
+                slice.opacity = GUILayout.HorizontalSlider(slice.opacity, 0.02f, 0.95f);
+                if (slice.mode == SliceMode.Temperature)
+                {
+                    GUILayout.Label(slice.hideDegrees < 0.05f ? "Every voxel shown" : $"Hide within {slice.hideDegrees:F1} °C of average");
+                    slice.hideDegrees = GUILayout.HorizontalSlider(slice.hideDegrees, 0, 5);
+                }
+                else if (slice.mode == SliceMode.Speed)
+                {
+                    GUILayout.Label(slice.hideSpeed < 0.01f ? "Every voxel shown" : $"Hide below {slice.hideSpeed:F2} m/s");
+                    slice.hideSpeed = GUILayout.HorizontalSlider(slice.hideSpeed, 0, 1);
+                }
+            }
+            else
+            {
+                GUILayout.Label($"Slice height {slice.height:F2} m");
+                slice.height = GUILayout.HorizontalSlider(slice.height, 0.05f, 2.65f);
+            }
             GUILayout.BeginHorizontal();
             foreach (float size in CellSizes)
             {
@@ -110,6 +130,7 @@ namespace ThermalAirflow
             {
                 simulation.Running = GUILayout.Toggle(simulation.Running, " Run");
                 FieldStats stats = simulation.Stats;
+                if (stats.Air > 0) slice.ordinary = stats.MeanTemperature;
                 GUILayout.Label($"Time {simulation.Time:F0} s, step {simulation.LastStep * 1000:F0} ms, {1 / Time.smoothDeltaTime:F0} fps\n" +
                                 $"Fastest air {stats.MaxSpeed:F2} m/s\n" +
                                 $"Air {stats.MinTemperature:F1} to {stats.MaxTemperature:F1} °C, mean {stats.MeanTemperature:F2} °C\nHeat into walls and windows {heatLoss:F0} W\nVolume error {stats.RmsDivergence:E1} 1/s");

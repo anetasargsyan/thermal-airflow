@@ -36,6 +36,7 @@ namespace ThermalAirflow.EditorTools
             app.GetComponent<ApartmentView>().catalog = catalog;
             if (!app.TryGetComponent(out GridSliceView slice)) slice = app.gameObject.AddComponent<GridSliceView>();
             slice.shader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Simulator/Shaders/GridSlice.shader");
+            slice.volumeShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Simulator/Shaders/GridVolume.shader");
             app.airflow = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Simulator/Shaders/Airflow.compute");
             app.temperature = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Simulator/Shaders/Temperature.compute");
             app.walls = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Simulator/Shaders/Walls.compute");
@@ -140,6 +141,19 @@ namespace ThermalAirflow.EditorTools
             app.Simulate(20);
             app.GetComponent<GridSliceView>().Draw();
             Shoot("Logs/preview-grid.png");
+            var view = app.GetComponent<GridSliceView>();
+            view.shape = GridShape.All;
+            foreach (SliceMode mode in new[] { SliceMode.Temperature, SliceMode.Speed })
+            {
+                view.mode = mode;
+                view.Draw();
+                Shoot($"Logs/preview-voxels-{mode}.png");
+            }
+            view.mode = SliceMode.Temperature;
+            view.hideDegrees = 1.5f;
+            view.Draw();
+            Shoot("Logs/preview-voxels-standing-out.png");
+            view.shape = GridShape.Hidden;
             camera.transform.SetPositionAndRotation(new Vector3(4.6f, 1.6f, 0.8f), Quaternion.Euler(3, -28, 0));
             Shoot("Logs/preview-inside.png");
             camera.targetTexture = null;
