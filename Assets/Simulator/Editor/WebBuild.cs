@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
@@ -35,6 +36,39 @@ namespace ThermalAirflow.EditorTools
             Build(Scenes, Output);
         }
 
+        /// <summary>
+        /// For a website: compressed, optimised for size, and named after its contents so browsers can keep the files.
+        /// The host must send the headers listed in the README. Takes much longer than a local build.
+        /// </summary>
+        [MenuItem("Thermal Airflow/Build Web (release)")]
+        public static void BuildRelease()
+        {
+            const string output = "Builds/Release";
+            // Old files have other names, so they would pile up.
+            if (Directory.Exists(output)) Directory.Delete(output, true);
+            var optimization = UnityEditor.WebGL.UserBuildSettings.codeOptimization;
+            bool hashes = PlayerSettings.WebGL.nameFilesAsHashes;
+            UnityEditor.WebGL.UserBuildSettings.codeOptimization = UnityEditor.WebGL.WasmCodeOptimization.DiskSizeLTO;
+            PlayerSettings.WebGL.nameFilesAsHashes = true;
+            try
+            {
+                Build(Scenes, output, WebGLCompressionFormat.Brotli);
+                // Unity lets only the owner read compressed files, which a web server may not be. New files get normal rights.
+                foreach (string file in Directory.GetFiles(output, "*.br", SearchOption.AllDirectories))
+                {
+                    byte[] data = File.ReadAllBytes(file);
+                    File.Delete(file);
+                    File.WriteAllBytes(file, data);
+                }
+            }
+            finally
+            {
+                UnityEditor.WebGL.UserBuildSettings.codeOptimization = optimization;
+                PlayerSettings.WebGL.nameFilesAsHashes = hashes;
+                AssetDatabase.SaveAssets();
+            }
+        }
+
         /// <summary>Builds only the reference solver test, so its shaders never reach the simulator build.</summary>
         [MenuItem("Thermal Airflow/Build Reference Solver Test")]
         public static void BuildReferenceTest()
@@ -59,11 +93,11 @@ namespace ThermalAirflow.EditorTools
             Build(new[] { scenePath }, "Builds/ReferenceTest");
         }
 
-        static void Build(string[] scenes, string output)
+        static void Build(string[] scenes, string output, WebGLCompressionFormat format = WebGLCompressionFormat.Disabled)
         {
             Configure();
             var compression = PlayerSettings.WebGL.compressionFormat;
-            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
+            PlayerSettings.WebGL.compressionFormat = format;
             try
             {
                 var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions

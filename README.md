@@ -9,6 +9,25 @@ It is an approximate comparison tool, not an HVAC sizing tool.
 - In Unity, choose **Thermal Airflow > Build Web (local test)**. The output goes to `Builds/Web`.
 - Serve it with `python3 -m http.server 8123 --directory Builds/Web` and open `http://localhost:8123` in a desktop browser with WebGPU.
 
+### Putting it on a website
+
+Choose **Thermal Airflow > Build Web (release)**. It takes about 8 minutes the first time and writes `Builds/Release`, a
+15 MB download. Try it with `python3 Tools/serve.py`, which sends the headers a real host has to send:
+
+| Files | Headers |
+|---|---|
+| `*.wasm.br` | `Content-Encoding: br`, `Content-Type: application/wasm` |
+| `*.js.br` | `Content-Encoding: br`, `Content-Type: text/javascript` |
+| `*.data.br` | `Content-Encoding: br`, `Content-Type: application/octet-stream` |
+| Everything in `Build/` | `Cache-Control: public, max-age=31536000, immutable` |
+| `index.html` | `Cache-Control: no-cache` |
+
+- The site must use HTTPS. Browsers turn WebGPU and Brotli off without it, except on this computer.
+- Any host for static files works. Nothing runs on the server, so limit who can open the site there if it should be private.
+- The page may only contact its own address. A host that adds scripts of its own, such as visitor counts, will find them blocked.
+- Upload the new files in `Build/` before `index.html`, so nobody gets a page whose files aren't there yet.
+- Scenarios are saved per address. Export them before moving the site to another one.
+
 At startup the app checks compute shaders, structured buffers, 3D textures and GPU readback against known values, and shows the result.
 
 ## Layout

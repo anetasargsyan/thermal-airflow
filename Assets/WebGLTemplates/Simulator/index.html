@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Only this site may be contacted, so apartment data can't be sent anywhere else. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data:; img-src 'self' blob: data:; worker-src 'self' blob:; form-action 'none'; base-uri 'none'">
+  <link rel="icon" href="data:,">
   <title>Apartment airflow and temperature</title>
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #cbd2d8; color: #1c2730; font: 16px/1.5 system-ui, sans-serif; }
