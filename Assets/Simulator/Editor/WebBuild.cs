@@ -25,6 +25,9 @@ namespace ThermalAirflow.EditorTools
             PlayerSettings.SetGraphicsAPIs(BuildTarget.WebGL, new[] { GraphicsDeviceType.WebGPU });
             PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
             PlayerSettings.WebGL.template = "PROJECT:Simulator";
+            // The page has its own loading bar. Unity puts its splash screen back if the licence doesn't allow this.
+            PlayerSettings.SplashScreen.show = false;
+            Debug.Log($"[WebBuild] Unity's splash screen is {(PlayerSettings.SplashScreen.show ? "on" : "off")}");
             EditorBuildSettings.scenes = Scenes.Select(s => new EditorBuildSettingsScene(s, true)).ToArray();
             AssetDatabase.SaveAssets();
         }
