@@ -145,13 +145,13 @@
       watchDevice();
 
       const script = document.createElement("script");
-      script.src = "Build/f6700bb4c8d1f428e35bca1573366c95.loader.js";
+      script.src = "Build/ad300b3eb3a640f002e0014e51e5b622.loader.js";
       const failed = "Part of the simulator couldn't be loaded. Check the connection, then reload.";
       script.onerror = () => stop("Loading failed", failed, true);
       script.onload = () => createUnityInstance(part("app"), {
-        dataUrl: "Build/888e00ae52f29627887935dfa44039ab.data.unityweb",
+        dataUrl: "Build/5d89aaa90f4d68cf676660f952371743.data.unityweb",
         frameworkUrl: "Build/d1b96881f83303c5a321b51e7e8c344d.framework.js.unityweb",
-        codeUrl: "Build/d8d4df1c260b13102419146f7416f817.wasm.unityweb",
+        codeUrl: "Build/d07280cd2c50c648972847a288927142.wasm.unityweb",
         companyName: "DefaultCompany",
         productName: "thermal-airflow",
         productVersion: "1.0",
