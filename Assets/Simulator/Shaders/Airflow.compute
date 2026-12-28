@@ -281,7 +281,8 @@ void ComputeDivergence(uint3 id : SV_DispatchThreadID)
 }
 
 /// Red-black successive over-relaxation. Each pass only reads the other colour, so it can update in place.
-/// Pressure is stored as p·dt/(density·cell size), in m/s. Outside cells stay at zero.
+/// Pressure is stored over density and cell size, in m/s², so it stays valid when the time step changes.
+/// Outside cells stay at zero.
 [numthreads(4, 4, 4)]
 void SolvePressure(uint3 id : SV_DispatchThreadID)
 {
@@ -296,7 +297,7 @@ void SolvePressure(uint3 id : SV_DispatchThreadID)
         if (FaceOpen(c + Axis[axis], axis)) { sum += _Pressure[CellIndex(c + Axis[axis])]; count += 1.0; }
     }
     uint index = CellIndex(c);
-    if (count > 0.0) _Pressure[index] = lerp(_Pressure[index], (sum - _Divergence[index]) / count, _Relaxation);
+    if (count > 0.0) _Pressure[index] = lerp(_Pressure[index], (sum - _Divergence[index] / _DeltaTime) / count, _Relaxation);
 }
 
 [numthreads(4, 4, 4)]
@@ -308,7 +309,7 @@ void Project(uint3 id : SV_DispatchThreadID)
     float4 state = _State[index];
     [loop] for (int axis = 0; axis < 3; axis++)
         if (FaceOpen(c, axis) && TouchesAir(c, axis))
-            state.xyz = With(state.xyz, axis, state[axis] - _PressureIn[index] + _PressureIn[CellIndex(c - Axis[axis])]);
+            state.xyz = With(state.xyz, axis, state[axis] - _DeltaTime * (_PressureIn[index] - _PressureIn[CellIndex(c - Axis[axis])]));
     _StateOut[index] = state;
 }
 

@@ -31,7 +31,8 @@ namespace ThermalAirflow
                 : $"This grid needs a {largest >> 20} MB buffer, but this device allows {SystemInfo.maxGraphicsBufferSize >> 20} MB. Use larger cells.";
         }
 
-        public GridBuffers(VoxelGrid grid, float temperature)
+        /// <param name="lift">Upward push on air at the starting temperature in m/s², balanced by pressure from the start.</param>
+        public GridBuffers(VoxelGrid grid, float temperature, float outdoors, float lift = 0)
         {
             string problem = Problem(grid.Count);
             if (problem != null) throw new InvalidOperationException(problem);
@@ -44,19 +45,32 @@ namespace ThermalAirflow
             Scratch = new ComputeBuffer(grid.Count, StateStride);
             Pressure = new ComputeBuffer(grid.Count, 4);
             Viscosity = new ComputeBuffer(grid.Count, 4);
-            Reset(temperature);
+            Reset(temperature, outdoors, lift);
         }
 
-        public void Reset(float temperature)
+        void Reset(float temperature, float outdoors, float lift)
         {
             var state = new Vector4[Grid.Count];
-            Array.Fill(state, new Vector4(0, 0, 0, temperature));
+            var pressure = new float[Grid.Count];
+            for (int i = 0; i < state.Length; i++)
+            {
+                bool outside = Grid.Kind(i) == CellKind.Outside;
+                state[i].w = outside ? outdoors : temperature;
+                if (!outside) pressure[i] = lift * (i / Grid.Size.x % Grid.Size.y + 0.5f);
+            }
             State.SetData(state);
             StateNext.SetData(state);
             Scratch.SetData(state);
+            Pressure.SetData(pressure);
             var zero = new float[Grid.Count];
-            Pressure.SetData(zero);
+            Viscosity.SetData(zero);
             Divergence.SetData(zero);
+        }
+
+        public void SetGrid(ComputeShader target)
+        {
+            target.SetVector("_GridSize", new Vector4(Grid.Size.x, Grid.Size.y, Grid.Size.z));
+            target.SetFloat("_CellSize", Grid.CellSize);
         }
 
         public void SwapState() => (State, StateNext) = (StateNext, State);

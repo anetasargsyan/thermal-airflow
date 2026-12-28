@@ -19,7 +19,7 @@ Shader "ThermalAirflow/GridSlice"
             StructuredBuffer<uint> _Cells;
             StructuredBuffer<float4> _State;
             float3 _GridOrigin;
-            float _Mode;      // 0 shows rooms, 1 air speed.
+            float _Mode;      // SliceMode: 0 rooms, 1 air speed, 2 temperature.
             float2 _Range;
 
             float3 SpeedColour(float t)
@@ -27,6 +27,14 @@ Shader "ThermalAirflow/GridSlice"
                 // Dark blue through teal to yellow, readable without telling red from green.
                 float3 low = lerp(float3(0.10, 0.13, 0.32), float3(0.13, 0.50, 0.56), saturate(t * 2.0));
                 return lerp(low, float3(0.98, 0.91, 0.35), saturate(t * 2.0 - 1.0));
+            }
+
+            float3 TemperatureColour(float t)
+            {
+                float3 cold = lerp(float3(0.13, 0.27, 0.62), float3(0.55, 0.76, 0.90), saturate(t * 4.0));
+                cold = lerp(cold, float3(0.96, 0.95, 0.90), saturate(t * 4.0 - 1.0));
+                float3 warm = lerp(cold, float3(0.96, 0.62, 0.38), saturate(t * 4.0 - 2.0));
+                return lerp(warm, float3(0.66, 0.09, 0.13), saturate(t * 4.0 - 3.0));
             }
 
             float3 Centre(int3 c)
@@ -70,7 +78,11 @@ Shader "ThermalAirflow/GridSlice"
                 }
 
                 if (kind == CELL_AIR && _Mode > 0.5)
-                    return float4(SpeedColour((length(Centre(c)) - _Range.x) / (_Range.y - _Range.x)), 0.95);
+                {
+                    float value = _Mode > 1.5 ? _State[CellIndex(c)].w : length(Centre(c));
+                    float t = saturate((value - _Range.x) / (_Range.y - _Range.x));
+                    return float4(_Mode > 1.5 ? TemperatureColour(t) : SpeedColour(t), 0.95);
+                }
 
                 // Grid lines, kept about one pixel wide.
                 float2 width = fwidth(p.xz) * 1.0;

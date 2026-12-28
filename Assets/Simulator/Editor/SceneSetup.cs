@@ -37,6 +37,7 @@ namespace ThermalAirflow.EditorTools
             if (!app.TryGetComponent(out GridSliceView slice)) slice = app.gameObject.AddComponent<GridSliceView>();
             slice.shader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Simulator/Shaders/GridSlice.shader");
             app.airflow = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Simulator/Shaders/Airflow.compute");
+            app.temperature = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Simulator/Shaders/Temperature.compute");
             Camera camera = Camera.main;
             app.orbitCamera = camera.TryGetComponent(out OrbitCamera orbit) ? orbit : camera.gameObject.AddComponent<OrbitCamera>();
             Light(camera);

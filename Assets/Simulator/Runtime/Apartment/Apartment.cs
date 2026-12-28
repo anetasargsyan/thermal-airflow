@@ -95,5 +95,8 @@ namespace ThermalAirflow
         public List<Room> rooms = new();
         public List<Furniture> furniture = new();
         public List<Fan> fans = new();
+        public List<HeatSource> heatSources = new();
+        /// <summary>°C.</summary>
+        public float startTemperature = 20, outdoorTemperature = 0;
     }
 }

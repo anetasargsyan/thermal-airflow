@@ -50,6 +50,8 @@ namespace ThermalAirflow
         public readonly List<SurfaceFace> Faces = new();
         public int Count => Cells.Length;
         public int AirCells { get; private set; }
+        /// <summary>Whether air can flow in or out of the apartment.</summary>
+        public bool OpenToOutside { get; private set; }
 
         sealed class WallRun
         {
@@ -266,6 +268,7 @@ namespace ThermalAirflow
                     if (Zone(Index(n.x, n.y, n.z)) == Zone(index)) continue;
                     meeting.Add(new Vector3Int(x, y, z));
                     meeting.Add(n);
+                    OpenToOutside |= Zone(Index(n.x, n.y, n.z)) == OutsideZone;
                 }
             }
             foreach (Vector3Int c in meeting)

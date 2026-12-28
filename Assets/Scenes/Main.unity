@@ -152,6 +152,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: ThermalAirflow::ThermalAirflow.SimulatorApp
   orbitCamera: {fileID: 1735073943}
   airflow: {fileID: 7200000, guid: cc1ee5b0d25fa47239cfacfe1a805b58, type: 3}
+  temperature: {fileID: 7200000, guid: cee74bb13eb0b4c29b68b384b303f266, type: 3}
   cellSize: 0.1
 --- !u!114 &1096280330
 MonoBehaviour:
@@ -195,8 +196,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: ThermalAirflow::ThermalAirflow.GridSliceView
   shader: {fileID: 4800000, guid: e0c6a707ebe4a4aeba57b050aadb794c, type: 3}
   height: 1.1
-  showSpeed: 1
+  mode: 2
   fastest: 1
+  coldest: 15
+  warmest: 30
 --- !u!1 &1128507944
 GameObject:
   m_ObjectHideFlags: 0

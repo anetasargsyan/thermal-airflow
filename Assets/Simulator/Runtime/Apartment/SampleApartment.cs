@@ -62,7 +62,8 @@ namespace ThermalAirflow
                     new Furniture { name = "Sofa", position = new Vector3(0.6f, 0, 0.4f), size = new Vector3(0.9f, 0.8f, 2.2f) },
                     new Furniture { name = "Wardrobe", position = new Vector3(8.4f, 0, 2.6f), size = new Vector3(1.5f, 2f, 0.6f) }
                 },
-                fans = { new Fan { position = new Vector3(3.2f, 0.975f, 4.2f), direction = Vector3.right } }
+                fans = { new Fan { position = new Vector3(3.2f, 0.975f, 4.2f), direction = Vector3.right } },
+                heatSources = { new HeatSource { name = "Heater", position = new Vector3(2.4f, 0.1f, 0.3f), size = new Vector3(0.6f, 0.5f, 0.3f), watts = 1500 } }
             };
         }
     }

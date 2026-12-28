@@ -13,6 +13,7 @@ namespace ThermalAirflow
         const float TargetFrame = 1f / 30f;
 
         readonly AirflowSolver solver;
+        readonly TemperatureSolver temperature;
         readonly GridBuffers buffers;
         bool statsPending;
         float budget = 1, owed;
@@ -27,12 +28,26 @@ namespace ThermalAirflow
         /// <summary>Set when the numbers stopped making sense. The simulation pauses instead of showing nonsense.</summary>
         public bool Failed { get; private set; }
 
-        public SimulationRunner(ComputeShader shader, VoxelGrid grid, Apartment apartment, float temperature)
+        public SimulationRunner(ComputeShader airflow, ComputeShader heat, VoxelGrid grid, Apartment apartment)
         {
             var faces = new List<FixedFace>();
             foreach (Fan fan in apartment.fans) fan.AddFaces(grid, faces);
-            buffers = new GridBuffers(grid, temperature);
-            solver = new AirflowSolver(shader, buffers, faces);
+            var heating = new Dictionary<int, float>();
+            foreach (HeatSource source in apartment.heatSources) source.AddCells(grid, heating);
+
+            float start = apartment.startTemperature, outdoors = apartment.outdoorTemperature;
+            float reference = grid.OpenToOutside ? outdoors : start;
+            buffers = new GridBuffers(grid, start, outdoors, TemperatureSolver.Expansion(reference) * (start - reference));
+            solver = new AirflowSolver(airflow, buffers, faces);
+            temperature = new TemperatureSolver(heat, buffers, heating, reference);
+        }
+
+        void Step(float dt)
+        {
+            temperature.MoveHeat(dt);
+            solver.Step(dt, temperature.LiftWarmAir);
+            LastStep = dt;
+            Time += dt;
         }
 
         public GridBuffers Buffers => buffers;
@@ -47,9 +62,7 @@ namespace ThermalAirflow
             while (owed > 0 && StepsLastFrame < Mathf.FloorToInt(budget))
             {
                 // Statistics arrive a few frames late, so leave room for air that has sped up since.
-                LastStep = solver.TimeStep(Stats.MaxOutflow * 1.25f);
-                solver.Step(LastStep);
-                Time += LastStep;
+                Step(solver.TimeStep(Stats.MaxOutflow * 1.25f));
                 owed -= LastStep;
                 StepsLastFrame++;
             }
@@ -65,18 +78,25 @@ namespace ThermalAirflow
         }
 
         /// <summary>One step with up-to-date statistics. Waits for the GPU, so not for browsers.</summary>
-        public void Advance()
+        public void Advance(float longest = float.MaxValue)
+        {
+            ReadStats();
+            Step(Mathf.Min(longest, solver.TimeStep(Stats.MaxOutflow)));
+        }
+
+        public FieldStats ReadStats()
         {
             Stats = solver.ReadStats();
             Failed = Stats.Invalid > 0;
-            LastStep = solver.TimeStep(Stats.MaxOutflow);
-            solver.Step(LastStep);
-            Time += LastStep;
+            return Stats;
         }
+
+        public float MaxDeviceSpeed => solver.MaxDeviceSpeed;
 
         public void Dispose()
         {
             solver.Dispose();
+            temperature.Dispose();
             buffers.Dispose();
         }
     }

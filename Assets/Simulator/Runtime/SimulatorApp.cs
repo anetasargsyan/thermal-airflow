@@ -11,10 +11,10 @@ namespace ThermalAirflow
         static readonly float[] CellSizes = { 0.2f, 0.1f, 0.05f };
 
         public OrbitCamera orbitCamera;
-        public ComputeShader airflow;
+        public ComputeShader airflow, temperature;
         [Tooltip("Cell size in metres")] public float cellSize = 0.1f;
 
-        static readonly Rect Panel = new(12, 12, 250, 215);
+        static readonly Rect Panel = new(12, 12, 250, 260);
 
         Apartment apartment;
         SimulationRunner simulation;
@@ -47,7 +47,7 @@ namespace ThermalAirflow
             {
                 float started = Time.realtimeSinceStartup;
                 var grid = new VoxelGrid(GetComponent<ApartmentView>().Layout, apartment.furniture, cellSize);
-                simulation = new SimulationRunner(airflow, grid, apartment, 20f);
+                simulation = new SimulationRunner(airflow, temperature, grid, apartment);
                 slice.Show(simulation.Buffers);
                 Debug.Log($"[Simulator] Grid {grid.Size.x} × {grid.Size.y} × {grid.Size.z} at {cellSize * 100:F0} cm, " +
                           $"{grid.AirCells} air cells, {grid.Faces.Count} surface faces, " +
@@ -90,13 +90,16 @@ namespace ThermalAirflow
                 }
             }
             GUILayout.EndHorizontal();
-            slice.showSpeed = GUILayout.Toggle(slice.showSpeed, $" Colour by air speed, 0 to {slice.fastest:F0} m/s");
+            slice.mode = (SliceMode)GUILayout.Toolbar((int)slice.mode, new[] { "Rooms", "Speed", "Heat" });
+            GUILayout.Label(slice.mode == SliceMode.Speed ? $"Blue 0 to yellow {slice.fastest:F0} m/s"
+                : slice.mode == SliceMode.Temperature ? $"Blue {slice.coldest:F0} to red {slice.warmest:F0} °C" : "One colour per room");
             if (simulation != null)
             {
                 simulation.Running = GUILayout.Toggle(simulation.Running, " Run");
                 FieldStats stats = simulation.Stats;
                 GUILayout.Label($"Time {simulation.Time:F0} s, step {simulation.LastStep * 1000:F0} ms, {1 / Time.smoothDeltaTime:F0} fps\n" +
-                                $"Fastest air {stats.MaxSpeed:F2} m/s\nVolume error {stats.RmsDivergence:E1} 1/s");
+                                $"Fastest air {stats.MaxSpeed:F2} m/s\n" +
+                                $"Air {stats.MinTemperature:F1} to {stats.MaxTemperature:F1} °C, mean {stats.MeanTemperature:F2} °C\nVolume error {stats.RmsDivergence:E1} 1/s");
                 if (simulation.Failed) GUILayout.Label("The simulation became unstable and stopped.");
             }
             if (problem != null) GUILayout.Label(problem);

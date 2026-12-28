@@ -92,20 +92,13 @@ namespace ThermalAirflow
             statsSecond = new ComputeBuffer(statsCount, stride);
         }
 
-        public void SetGrid(ComputeShader target)
-        {
-            VoxelGrid grid = buffers.Grid;
-            target.SetVector("_GridSize", new Vector4(grid.Size.x, grid.Size.y, grid.Size.z));
-            target.SetFloat("_CellSize", grid.CellSize);
-        }
-
         /// <summary>
         /// Advances by dt seconds. Extra forces run between moving the air and solving the pressure. Air must not
         /// cross more than one cell in a step; see <see cref="TimeStep"/>.
         /// </summary>
         public void Step(float dt, Action<float> forces = null)
         {
-            SetGrid(shader);
+            buffers.SetGrid(shader);
             shader.SetFloat("_DeltaTime", dt);
 
             shader.SetBuffer(forward, "_Cells", buffers.Cells);
@@ -184,12 +177,12 @@ namespace ThermalAirflow
         public float TimeStep(float maxOutflow, float longest = 0.1f)
         {
             float speed = Mathf.Max(maxOutflow, MaxDeviceSpeed);
-            return speed > 0 ? Mathf.Min(longest, 0.7f * buffers.Grid.CellSize / speed) : longest;
+            return speed > 0 ? Mathf.Min(longest, 0.6f * buffers.Grid.CellSize / speed) : longest;
         }
 
         void DispatchStats()
         {
-            SetGrid(shader);
+            buffers.SetGrid(shader);
             int count = buffers.Grid.Count, first = statsFirst.count;
             shader.SetInt("_Count", count);
             shader.SetBuffer(reduceFields, "_Cells", buffers.Cells);
