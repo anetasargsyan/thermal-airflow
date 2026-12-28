@@ -17,6 +17,7 @@ At startup the app checks compute shaders, structured buffers, 3D textures and G
   - `Parts`: wall, window, door and device models, textures and materials
   - `Runtime/Apartment`: the wall and opening library, and the room calculations
   - `Runtime/Grid`: turns rooms into voxels and draws them as slices or all at once, with arrows and tracers
+  - `Runtime/Scenarios`: editing with undo, saving, files and comparisons
   - `Runtime/UI` and `UI`: the panels on screen and their style
   - `Runtime/Solver` and `Shaders`: airflow, temperature, walls and devices, all computed on the GPU
   - `Tests`: run them in Unity's Test Runner, in Edit Mode
@@ -36,6 +37,17 @@ Not simulated: sunlight, humidity, heat radiated between surfaces, defrost cycle
 change the heat in a room but not its airflow. Floor and ceiling types are placeholders until they are known.
 
 Units are metres, seconds, °C and watts. Fan and AC flow is in m³/h.
+
+## Editing and comparing
+
+- **Edit**: click a room, wall, window or device and type its measurements. The overview shows each side's total length,
+  and a selected side shows its pieces. Changes that don't fit are refused with a reason.
+- A wall that gets longer takes the opposite wall and the rooms behind it along. A wider window takes its width from the
+  wall beside it.
+- **Save** keeps a scenario in this browser only. Clearing the site's data deletes it, so use **Export file** for backups.
+  Files are JSON with a version number (`ScenarioFile.cs`). Nothing is uploaded.
+- **Compare** runs several cases for the same simulated time with the same voxels. The AC sizes use one rating for both
+  heating and cooling, until the makers' figures are known.
 
 ## Reading the results
 

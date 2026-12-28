@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using UnityEngine.UIElements;
 
 namespace ThermalAirflow
@@ -49,6 +51,33 @@ namespace ThermalAirflow
             parent.Put(block);
             return block;
         }
+
+        /// <summary>A number to type. The change arrives when the user leaves the field or presses Enter.</summary>
+        public static FloatField Field(this VisualElement parent, string label, float value, Action<float> changed)
+        {
+            var field = new FloatField(label) { isDelayed = true, formatString = "0.###" };
+            field.SetValueWithoutNotify((float)Math.Round(value, 3));
+            field.RegisterValueChangedCallback(e => { if (!float.IsNaN(e.newValue)) changed(e.newValue); });
+            return parent.Put(field, "field");
+        }
+
+        public static TextField TextInput(this VisualElement parent, string label, string value, Action<string> changed)
+        {
+            var field = new TextField(label) { isDelayed = true, maxLength = 40 };
+            field.SetValueWithoutNotify(value);
+            field.RegisterValueChangedCallback(e => changed(e.newValue));
+            return parent.Put(field, "field");
+        }
+
+        public static DropdownField Pick(this VisualElement parent, string label, IEnumerable<string> names, int selected, Action<int> chosen)
+        {
+            var field = new DropdownField(label, names.ToList(), selected) { focusable = false };
+            field.RegisterValueChangedCallback(_ => chosen(field.index));
+            return parent.Put(field, "field");
+        }
+
+        public static Button Press(this VisualElement parent, string text, Action pressed) =>
+            parent.Put(new Button(pressed) { text = text, focusable = false }, "wide");
 
         public static Toggle Switch(this VisualElement parent, string text, bool value, Action<bool> changed)
         {

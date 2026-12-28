@@ -57,6 +57,7 @@ namespace ThermalAirflow.EditorTools
             if (!app.TryGetComponent(out UIDocument document)) document = app.gameObject.AddComponent<UIDocument>();
             document.panelSettings = panelSettings;
             if (!app.TryGetComponent(out SimulatorPanels panels)) panels = app.gameObject.AddComponent<SimulatorPanels>();
+            panels.highlight = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Simulator/Shaders/Highlight.shader");
             panels.style = AssetDatabase.LoadAssetAtPath<StyleSheet>("Assets/Simulator/UI/Simulator.uss");
             Camera camera = Camera.main;
             app.orbitCamera = camera.TryGetComponent(out OrbitCamera orbit) ? orbit : camera.gameObject.AddComponent<OrbitCamera>();

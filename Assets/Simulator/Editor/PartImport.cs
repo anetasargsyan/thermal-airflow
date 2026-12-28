@@ -9,12 +9,16 @@ namespace ThermalAirflow.EditorTools
     {
         const string Root = "Assets/Simulator/Parts/";
 
+        public override uint GetVersion() => 2;
+
         void OnPreprocessModel()
         {
             if (!assetPath.StartsWith(Root)) return;
             var importer = (ModelImporter)assetImporter;
             importer.bakeAxisConversion = true;
             importer.importAnimation = false;
+            // Windows and doors are fitted to other sizes while the app runs.
+            importer.isReadable = true;
             importer.animationType = ModelImporterAnimationType.None;
             importer.importCameras = importer.importLights = false;
         }

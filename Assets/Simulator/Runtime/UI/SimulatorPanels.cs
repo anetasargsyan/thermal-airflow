@@ -13,10 +13,14 @@ namespace ThermalAirflow
         static readonly float[] Speeds = { 1, 2, 5, 20 };
 
         public StyleSheet style;
+        public Shader highlight;
 
         SimulatorApp app;
         GridSliceView view;
         FlowView flow;
+        EditPanel edit;
+        ComparePanel compare;
+        VisualElement leftPanel, simulatePanel, bottomPanel;
         VisualElement root, slicePanel, voxelPanel, hideDegrees, hideSpeed, devices, rooms, tags, legend, ticks;
         Label status, problem, probeTag;
         HistoryGraph graph;
@@ -47,11 +51,29 @@ namespace ThermalAirflow
             if (app.Apartment != null) Rebuild();
         }
 
-        void OnDisable() => app.Loaded -= Rebuild;
+        void OnDisable()
+        {
+            app.Loaded -= Rebuild;
+            edit?.Dispose();
+            compare?.Dispose();
+        }
+
+        void SetMode(AppMode mode)
+        {
+            app.Mode = mode;
+            bool simulating = mode == AppMode.Simulate;
+            simulatePanel.Show(mode != AppMode.Edit);
+            devices.Show(simulating);
+            bottomPanel.Show(simulating);
+            edit.Show(mode == AppMode.Edit);
+            compare.Show(mode == AppMode.Compare);
+        }
 
         void BuildLeft()
         {
-            VisualElement left = root.Put(new VisualElement(), "panel", "left");
+            leftPanel = root.Put(new VisualElement(), "panel", "left");
+            leftPanel.Choice(new[] { "Simulate", "Edit", "Compare" }, 0, i => SetMode((AppMode)i));
+            VisualElement left = simulatePanel = leftPanel.Put(new VisualElement());
             left.Choice(new[] { "Hide", "Slice", "All voxels" }, (int)view.shape, i => { view.shape = (GridShape)i; Arrange(); });
             left.Choice(new[] { "Rooms", "Speed", "Heat" }, (int)view.mode, i => { view.mode = (SliceMode)i; Arrange(); });
             legend = left.Put(new VisualElement(), "legend");
@@ -79,7 +101,7 @@ namespace ThermalAirflow
                 app.Running = i > 0;
                 if (i > 0) app.Speed = Speeds[i - 1];
             });
-            var again = new Button(() => app.Restart()) { text = "Start over", focusable = false };
+            var again = new Button(() => app.StartOver()) { text = "Start over", focusable = false };
             left.Put(again, "wide", "block");
             problem = left.Text("", "problem");
             status = left.Text("", "quiet");
@@ -142,7 +164,7 @@ namespace ThermalAirflow
 
         void BuildBottom()
         {
-            VisualElement bottom = root.Put(new VisualElement(), "panel", "bottom");
+            VisualElement bottom = bottomPanel = root.Put(new VisualElement(), "panel", "bottom");
             graph = bottom.Put(new HistoryGraph());
             rooms = bottom.Put(new ScrollView(), "readings");
         }
@@ -150,6 +172,13 @@ namespace ThermalAirflow
         /// <summary>Rebuilds what depends on the apartment: devices, rooms and sensors.</summary>
         void Rebuild()
         {
+            if (edit == null)
+            {
+                edit = new EditPanel(app, root, leftPanel, tags, highlight, app.Store);
+                compare = new ComparePanel(app, root, app.Store);
+                edit.Show(false);
+                compare.Show(false);
+            }
             Apartment apartment = app.Apartment;
             live.Clear();
             devices.Clear();
@@ -197,7 +226,7 @@ namespace ThermalAirflow
             place = new Button(() =>
             {
                 placing = !placing;
-                place.text = placing ? "Click on a slice…" : "Add sensor";
+                place.text = placing ? "Click on a slice..." : "Add sensor";
             }) { text = "Add sensor", focusable = false };
             place.style.maxWidth = 130;
             bar.Put(place, "choice");
@@ -233,9 +262,12 @@ namespace ThermalAirflow
             Vector2 mouse = Input.mousePosition;
             Vector2 pointer = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(mouse.x, Screen.height - mouse.y));
             bool overPanel = root.panel.Pick(pointer) != null;
-            app.orbitCamera.pointerOverPanel = overPanel;
+            bool editing = app.Mode == AppMode.Edit;
+            Ray ray = Camera.main.ScreenPointToRay(mouse);
+            app.orbitCamera.pointerOverPanel = overPanel | (editing && edit.Tick(ray, overPanel, root.panel, Camera.main));
+            compare.Tick();
 
-            bool hit = view.Hit(Camera.main.ScreenPointToRay(mouse), out Vector3 point) && !overPanel;
+            bool hit = view.Hit(ray, out Vector3 point) && !overPanel;
             app.Probe = hit ? point : null;
             PointReading? probe = hit ? app.ProbeReading : null;
             probeTag.Show(probe is { Valid: true });
@@ -245,7 +277,7 @@ namespace ThermalAirflow
                 probeTag.style.left = pointer.x + 14;
                 probeTag.style.top = pointer.y + 14;
             }
-            if (placing && hit && Input.GetMouseButtonDown(0) && probe is { Valid: true }) app.AddSensor(point);
+            if (placing && app.Mode == AppMode.Simulate && hit && Input.GetMouseButtonDown(0) && probe is { Valid: true }) app.AddSensor(point);
 
             Reading reading = app.Latest;
             for (int i = 0; i < sensorTags.Count; i++)

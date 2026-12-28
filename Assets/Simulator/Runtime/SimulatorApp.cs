@@ -5,6 +5,8 @@ using UnityEngine;
 
 namespace ThermalAirflow
 {
+    public enum AppMode { Simulate, Edit, Compare }
+
     /// <summary>Entry point in the Main scene: owns the apartment, its simulation and what is measured from it.</summary>
     [RequireComponent(typeof(ApartmentView), typeof(GridSliceView), typeof(FlowView))]
     public sealed class SimulatorApp : MonoBehaviour
@@ -22,8 +24,17 @@ namespace ThermalAirflow
         float speed = 1, pace;
         double paceTime;
         float paceStart;
+        AppMode mode;
+        bool finishing;
 
-        public Apartment Apartment { get; private set; }
+        public EditSession Session { get; private set; }
+        public ScenarioStore Store { get; } = new();
+        public Comparison Comparison { get; private set; }
+        ComparisonCase RunningCase => Comparison is { Finished: false } ? Comparison.Cases[Comparison.Current] : null;
+        /// <summary>What is on screen: the apartment being edited, or the case being compared.</summary>
+        public Apartment Apartment => RunningCase?.Apartment ?? Session?.Apartment;
+        public IReadOnlyList<LayoutRoom> Layout => GetComponent<ApartmentView>().Layout;
+        public double SimulatedTime => simulation?.Time ?? 0;
         /// <summary>Why the simulation can't run, or null.</summary>
         public string Problem { get; private set; }
         /// <summary>W leaving the indoor air through every surface.</summary>
@@ -35,6 +46,21 @@ namespace ThermalAirflow
         public PointReading? ProbeReading { get; private set; }
         /// <summary>Raised when the apartment or its list of sensors changed.</summary>
         public event Action Loaded;
+        public event Action ComparisonChanged;
+
+        public AppMode Mode
+        {
+            get => mode;
+            set
+            {
+                if (mode == value) return;
+                StopComparison();
+                mode = value;
+                if (mode == AppMode.Edit) StopSimulation();
+                else if (simulation == null) Restart();
+                Remember();
+            }
+        }
 
         public bool Running
         {
@@ -80,36 +106,144 @@ namespace ThermalAirflow
             }
         }
 
-        void Start() => Load(SampleApartment.Create());
+        void Start() => Load(LastOpen() ?? SampleApartment.Create());
+
+        Apartment LastOpen()
+        {
+            string json = Store.Current;
+            if (json == "") return null;
+            try
+            {
+                ScenarioFile file = ScenarioFile.Read(json);
+                cellSize = file.cellSize;
+                return file.apartment;
+            }
+            catch (LayoutException e)
+            {
+                Debug.LogWarning($"[Simulator] The last apartment can't be opened: {e.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>Keeps the apartment for the next visit.</summary>
+        void Remember()
+        {
+            if (Application.isPlaying) Store.Current = ScenarioFile.Write(Session.Apartment, cellSize, false);
+        }
 
         public void Load(Apartment source)
         {
-            Apartment = source;
-            var view = GetComponent<ApartmentView>();
-            view.Show(source);
-            Renderer[] renderers = view.GetComponentsInChildren<Renderer>();
+            Session = new EditSession(source);
+            Session.Changed += Edited;
+            ShowApartment();
+            FrameCamera();
+            Debug.Log($"[Simulator] {source.name}: " + string.Join(", ", Layout.Select(r => $"{r.Source.name} {r.FloorArea:F1} m²")));
+        }
+
+        void Edited()
+        {
+            Remember();
+            ShowApartment();
+        }
+
+        /// <summary>Builds the visible apartment and, unless it is being edited, its simulation.</summary>
+        void ShowApartment()
+        {
+            GetComponent<ApartmentView>().Show(Apartment);
+            if (mode == AppMode.Edit) StopSimulation();
+            else Restart();
+            Loaded?.Invoke();
+        }
+
+        public void FrameCamera()
+        {
+            Renderer[] renderers = GetComponent<ApartmentView>().GetComponentsInChildren<Renderer>();
             Bounds bounds = renderers[0].bounds;
             foreach (Renderer r in renderers) bounds.Encapsulate(r.bounds);
             orbitCamera.Frame(bounds);
-            Debug.Log($"[Simulator] {source.name}: " + string.Join(", ",
-                view.Layout.Select(r => $"{r.Source.name} {r.FloorArea:F1} m²")));
-            Restart();
-            Loaded?.Invoke();
+        }
+
+        // ---- Comparing ----
+
+        public void Compare(Comparison comparison)
+        {
+            Comparison = comparison;
+            StartCase();
+        }
+
+        public void StopComparison()
+        {
+            if (Comparison is not { Finished: false }) return;
+            Comparison.Stop();
+            StartCase();
+        }
+
+        void StartCase()
+        {
+            finishing = false;
+            ShowApartment();
+            if (RunningCase is { } next)
+            {
+                if (simulation == null) next.Problem = Problem;
+                else
+                {
+                    simulation.StopAt = Comparison.Seconds;
+                    simulation.Running = true;
+                    simulation.Speed = 1000;
+                }
+            }
+            ComparisonChanged?.Invoke();
+        }
+
+        void WatchCase()
+        {
+            ComparisonCase item = RunningCase;
+            if (item == null || finishing) return;
+            if (simulation == null || simulation.Failed)
+            {
+                item.Problem ??= "Became unstable";
+                Comparison.Next();
+                StartCase();
+                return;
+            }
+            if (!simulation.Stopped) return;
+            finishing = true;
+            SimulationRunner current = simulation;
+            var result = new ComparisonResult { Time = current.Time, RoomNames = item.Apartment.rooms.Select(r => r.name).ToArray() };
+            int waiting = 3;
+            void Done(bool worked)
+            {
+                if (simulation != current) return;
+                if (!worked) item.Problem = "Couldn't read the results";
+                if (--waiting > 0) return;
+                if (item.Problem == null) item.Result = result;
+                Comparison.Next();
+                StartCase();
+            }
+            current.Measurements.Request(new List<Vector3>(), current.Time, r => { result.Rooms = r?.Rooms; Done(r != null); });
+            current.Devices.RequestStatus(r => { if (r != null) result.Delivered = r.Sum(d => (double)d.Delivered); Done(r != null); });
+            current.Walls.RequestLosses(r => { if (r != null) result.HeatLoss = r.Sum(); Done(r != null); });
         }
 
         public void SetCellSize(float size)
         {
+            StopComparison();
             cellSize = size;
+            Restart();
+            Remember();
+        }
+
+        /// <summary>The user's restart. It ends a comparison, whose cases need their own stopping time.</summary>
+        public void StartOver()
+        {
+            StopComparison();
             Restart();
         }
 
-        /// <summary>Starts again from the starting temperature with the current settings.</summary>
-        public void Restart()
+        void StopSimulation()
         {
-            var slice = GetComponent<GridSliceView>();
-            var flow = GetComponent<FlowView>();
-            slice.Show(null);
-            flow.Show(null);
+            GetComponent<GridSliceView>().Show(null);
+            GetComponent<FlowView>().Show(null);
             simulation?.Dispose();
             simulation = null;
             status = Array.Empty<DeviceStatus>();
@@ -117,10 +251,20 @@ namespace ThermalAirflow
             Latest = null;
             ProbeReading = null;
             History = new History();
+            HeatLoss = 0;
             (paceTime, paceStart, pace) = (0, Time.unscaledTime, 0);
+        }
+
+        /// <summary>Starts again from the starting temperature with the current settings.</summary>
+        public void Restart()
+        {
+            StopSimulation();
+            var slice = GetComponent<GridSliceView>();
+            var flow = GetComponent<FlowView>();
             try
             {
                 float started = Time.realtimeSinceStartup;
+                CheckSize();
                 var grid = new VoxelGrid(GetComponent<ApartmentView>().Layout, Apartment.furniture, cellSize, Apartment.airConditioners);
                 simulation = new SimulationRunner(shaders, grid, Apartment) { Running = running, Speed = speed };
                 simulation.Stepped += flow.Advance;
@@ -132,8 +276,18 @@ namespace ThermalAirflow
             }
             catch (Exception e) when (e is InvalidOperationException or LayoutException)
             {
+                StopSimulation();
                 Problem = e.Message;
             }
+        }
+
+        /// <summary>Browsers limit one buffer to 128 MB, and a cell's speeds and temperature take 16 bytes.</summary>
+        void CheckSize()
+        {
+            const double most = 5_000_000;
+            Vector3 size = InnerBounds.size + new Vector3(1.2f, 0, 1.2f);
+            if ((double)size.x * size.y * size.z / Math.Pow(cellSize, 3) > most)
+                throw new LayoutException($"This apartment is too large for {cellSize * 100:F0} cm voxels. Choose larger ones.");
         }
 
         public void ApplySettings() => simulation?.ApplySettings();
@@ -142,7 +296,7 @@ namespace ThermalAirflow
         {
             int number = 1;
             while (Apartment.sensors.Any(s => s.name == $"Sensor {number}")) number++;
-            Apartment.sensors.Add(new Sensor { name = $"Sensor {number}", position = position });
+            Session.Apartment.sensors.Add(new Sensor { name = $"Sensor {number}", position = position });
             SensorsChanged();
         }
 
@@ -157,6 +311,7 @@ namespace ThermalAirflow
             // Lines in the history belong to a position in the list, so they start again with it.
             History = new History();
             Latest = null;
+            Remember();
             Loaded?.Invoke();
         }
 
@@ -169,6 +324,7 @@ namespace ThermalAirflow
 
         void Update()
         {
+            WatchCase();
             if (simulation == null) return;
             SimulationRunner current = simulation;
             simulation.Update(Time.unscaledDeltaTime);

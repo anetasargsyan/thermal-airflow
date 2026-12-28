@@ -30,6 +30,9 @@ namespace ThermalAirflow
         public bool Running = true;
         /// <summary>Simulated seconds wanted per real second.</summary>
         public float Speed = 1;
+        /// <summary>Simulated time to stop at exactly, for fair comparisons.</summary>
+        public double StopAt = double.PositiveInfinity;
+        public bool Stopped => Time >= StopAt - 1e-6;
         public double Time { get; private set; }
         public float LastStep { get; private set; }
         public int StepsLastFrame { get; private set; }
@@ -81,14 +84,14 @@ namespace ThermalAirflow
         public void Update(float frameTime)
         {
             StepsLastFrame = 0;
-            if (!Running || Failed) return;
+            if (!Running || Failed || Stopped) return;
             // Additive increase, multiplicative decrease: settles just below what the GPU can keep up with.
             budget = frameTime > TargetFrame * 1.2f ? Mathf.Max(1, budget * 0.8f) : Mathf.Min(40, budget + 0.25f);
             owed = Mathf.Min(owed + Speed * Mathf.Min(frameTime, 0.1f), Speed * 0.25f);
-            while (owed > 0 && StepsLastFrame < Mathf.FloorToInt(budget))
+            while (owed > 0 && !Stopped && StepsLastFrame < Mathf.FloorToInt(budget))
             {
                 // Statistics arrive a few frames late, so leave room for air that has sped up since.
-                Step(solver.TimeStep(Stats.MaxOutflow * 1.25f));
+                Step((float)Math.Min(solver.TimeStep(Stats.MaxOutflow * 1.25f), StopAt - Time));
                 owed -= LastStep;
                 StepsLastFrame++;
             }

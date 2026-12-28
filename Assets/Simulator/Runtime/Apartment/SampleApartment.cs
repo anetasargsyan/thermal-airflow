@@ -11,6 +11,13 @@ namespace ThermalAirflow
         const string Outer = "E2", Inner = "I2";
         const string Window = "Window_Euro_PVC_Two_Sash", Door = "Door_Interior_White";
 
+        /// <summary>One room to start building from.</summary>
+        public static Apartment Empty() => new()
+        {
+            name = "New apartment", rooms = { ApartmentEdit.Rectangle("Room 1", 4, 4, 2.7f, Outer) },
+            sensors = { new Sensor { name = "Room 1", position = new Vector3(2, 1.2f, 2) } }
+        };
+
         public static Apartment Create()
         {
             var main = new Room

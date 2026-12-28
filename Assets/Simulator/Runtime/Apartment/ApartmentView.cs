@@ -156,8 +156,8 @@ namespace ThermalAirflow
             GameObject model = Instantiate(catalog.Model(piece.Opening.Id), frame, false);
             const float nominalDepth = 0.1f;
             frame.localPosition = new Vector3(piece.Along, piece.Bottom, (piece.Wall.Thickness - nominalDepth) / 2);
+            OpeningFit.Fit(model.transform, frame, piece.Opening, piece.Width, piece.Height, meshes);
             Pose(model.transform, frame, piece);
-            frame.localScale = new Vector3(piece.Width / piece.Opening.Width, piece.Height / piece.Opening.Height, 1);
         }
 
         static void Pose(Transform model, Transform frame, LayoutPiece piece)
@@ -173,7 +173,7 @@ namespace ThermalAirflow
                 }
                 else if (state == OpeningState.Tilted && pivot.name.EndsWith("_Tilt"))
                 {
-                    pivot.RotateAround(pivot.position, frame.right, -Mathf.Asin(TiltGap / piece.Opening.Height) * Mathf.Rad2Deg);
+                    pivot.RotateAround(pivot.position, frame.right, -Mathf.Asin(Mathf.Min(1, TiltGap / piece.Height)) * Mathf.Rad2Deg);
                 }
             }
         }

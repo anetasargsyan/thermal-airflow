@@ -230,6 +230,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: ThermalAirflow::ThermalAirflow.SimulatorPanels
   style: {fileID: 7433441132597879392, guid: c52a2feebf9b24562b1de3a740758641, type: 3}
+  highlight: {fileID: 4800000, guid: 8bed56980407d403f9d6f72e6d5c79ac, type: 3}
 --- !u!114 &1096280334
 MonoBehaviour:
   m_ObjectHideFlags: 0
