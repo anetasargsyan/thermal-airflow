@@ -38,7 +38,8 @@ namespace ThermalAirflow.EditorTools
 
         /// <summary>
         /// For a website: compressed, optimised for size, and named after its contents so browsers can keep the files.
-        /// The host must send the headers listed in the README. Takes much longer than a local build.
+        /// The page unpacks the files itself, so any static host works, also one that can't send headers such as GitHub Pages.
+        /// Takes much longer than a local build.
         /// </summary>
         [MenuItem("Thermal Airflow/Build Web (release)")]
         public static void BuildRelease()
@@ -47,24 +48,27 @@ namespace ThermalAirflow.EditorTools
             // Old files have other names, so they would pile up.
             if (Directory.Exists(output)) Directory.Delete(output, true);
             var optimization = UnityEditor.WebGL.UserBuildSettings.codeOptimization;
-            bool hashes = PlayerSettings.WebGL.nameFilesAsHashes;
+            bool hashes = PlayerSettings.WebGL.nameFilesAsHashes, fallback = PlayerSettings.WebGL.decompressionFallback;
             UnityEditor.WebGL.UserBuildSettings.codeOptimization = UnityEditor.WebGL.WasmCodeOptimization.DiskSizeLTO;
-            PlayerSettings.WebGL.nameFilesAsHashes = true;
+            PlayerSettings.WebGL.nameFilesAsHashes = PlayerSettings.WebGL.decompressionFallback = true;
             try
             {
                 Build(Scenes, output, WebGLCompressionFormat.Brotli);
                 // Unity lets only the owner read compressed files, which a web server may not be. New files get normal rights.
-                foreach (string file in Directory.GetFiles(output, "*.br", SearchOption.AllDirectories))
+                foreach (string file in Directory.GetFiles(output, "*.unityweb", SearchOption.AllDirectories))
                 {
                     byte[] data = File.ReadAllBytes(file);
                     File.Delete(file);
                     File.WriteAllBytes(file, data);
                 }
+                // GitHub Pages would otherwise run the files through its page generator.
+                File.WriteAllText(output + "/.nojekyll", "");
             }
             finally
             {
                 UnityEditor.WebGL.UserBuildSettings.codeOptimization = optimization;
                 PlayerSettings.WebGL.nameFilesAsHashes = hashes;
+                PlayerSettings.WebGL.decompressionFallback = fallback;
                 AssetDatabase.SaveAssets();
             }
         }
