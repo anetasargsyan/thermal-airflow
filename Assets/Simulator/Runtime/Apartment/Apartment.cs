@@ -80,10 +80,19 @@ namespace ThermalAirflow
         public List<Side> sides = new();
     }
 
+    /// <summary>A plain solid box, such as a wardrobe. Position is its lowest corner.</summary>
+    [Serializable]
+    public sealed class Furniture
+    {
+        public string name = "Furniture";
+        public Vector3 position, size;
+    }
+
     [Serializable]
     public sealed class Apartment
     {
         public string name = "Apartment";
         public List<Room> rooms = new();
+        public List<Furniture> furniture = new();
     }
 }

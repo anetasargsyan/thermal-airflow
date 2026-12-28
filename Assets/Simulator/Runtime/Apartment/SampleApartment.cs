@@ -52,7 +52,16 @@ namespace ThermalAirflow
                     new Side(Piece.Wall(Inner, 4f, OtherSide.Neighbour))
                 }
             };
-            return new Apartment { name = "Sample apartment", rooms = { main, large, small } };
+            return new Apartment
+            {
+                name = "Sample apartment",
+                rooms = { main, large, small },
+                furniture =
+                {
+                    new Furniture { name = "Sofa", position = new Vector3(0.6f, 0, 0.4f), size = new Vector3(0.9f, 0.8f, 2.2f) },
+                    new Furniture { name = "Wardrobe", position = new Vector3(8.4f, 0, 2.6f), size = new Vector3(1.5f, 2f, 0.6f) }
+                }
+            };
         }
     }
 }

@@ -22,6 +22,12 @@ namespace ThermalAirflow
             Clear();
             Layout = layout;
             foreach (LayoutRoom room in layout) BuildRoom(room);
+            foreach (Furniture item in apartment.furniture)
+            {
+                GameObject box = MeshObject(item.name, transform,
+                    ApartmentMeshes.WallBox(0, 0, item.size.x, item.size.y, item.size.z), catalog.floor);
+                box.transform.localPosition = item.position;
+            }
             ShowCeilings(showCeilings);
         }
 

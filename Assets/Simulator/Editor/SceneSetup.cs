@@ -34,6 +34,8 @@ namespace ThermalAirflow.EditorTools
             var app = Object.FindFirstObjectByType<SimulatorApp>();
             if (app == null) app = new GameObject("Simulator").AddComponent<SimulatorApp>();
             app.GetComponent<ApartmentView>().catalog = catalog;
+            if (!app.TryGetComponent(out GridSliceView slice)) slice = app.gameObject.AddComponent<GridSliceView>();
+            slice.shader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Simulator/Shaders/GridSlice.shader");
             Camera camera = Camera.main;
             app.orbitCamera = camera.TryGetComponent(out OrbitCamera orbit) ? orbit : camera.gameObject.AddComponent<OrbitCamera>();
             Light(camera);
@@ -120,6 +122,7 @@ namespace ThermalAirflow.EditorTools
             var target = new RenderTexture(1600, 1000, 24) { antiAliasing = 4 };
             Camera camera = Camera.main;
             camera.targetTexture = target;
+            app.GetComponent<GridSliceView>().Draw();
             camera.Render(); // The first frame in batch mode can draw materials before their textures are ready.
             void Shoot(string file)
             {
@@ -131,6 +134,8 @@ namespace ThermalAirflow.EditorTools
                 File.WriteAllBytes(file, image.EncodeToPNG());
             }
             Shoot("Logs/preview.png");
+            app.GetComponent<GridSliceView>().Draw();
+            Shoot("Logs/preview-grid.png");
             camera.transform.SetPositionAndRotation(new Vector3(4.6f, 1.6f, 0.8f), Quaternion.Euler(3, -28, 0));
             Shoot("Logs/preview-inside.png");
             camera.targetTexture = null;
