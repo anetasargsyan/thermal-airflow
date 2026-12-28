@@ -38,6 +38,27 @@ namespace ThermalAirflow
 
         public string Read(string name) => PlayerPrefs.GetString(Key(name), "");
 
+        /// <summary>
+        /// Saves an apartment that is about to be replaced, so work is never lost. Returns the name it was saved under, or
+        /// null if it is untouched or saved already. A different apartment with the same name is kept too.
+        /// </summary>
+        public string Keep(ScenarioFile file)
+        {
+            string json = JsonUtility.ToJson(file.apartment), name = file.apartment.name;
+            if (new[] { SampleApartment.Create(), SampleApartment.Empty() }.Any(a => JsonUtility.ToJson(a) == json)) return null;
+            foreach (string saved in Names)
+            {
+                try { if (JsonUtility.ToJson(ScenarioFile.Read(Read(saved)).apartment) == json) return null; }
+                catch (LayoutException) { }
+            }
+            string free = name;
+            for (int number = 2; Names.Contains(free); number++) free = $"{name} ({number})";
+            Apartment copy = ScenarioFile.Copy(file.apartment);
+            copy.name = free;
+            Save(free, JsonUtility.ToJson(new ScenarioFile { apartment = copy, cellSize = file.cellSize, view = file.view }));
+            return free;
+        }
+
         public void Delete(string name)
         {
             Index index = Load();

@@ -166,5 +166,29 @@ namespace ThermalAirflow.Tests
                 foreach (ScenarioStore store in new[] { here, there }) foreach (string name in store.Names) store.Delete(name);
             }
         }
+
+        [Test]
+        public void StartingNewKeepsWorkButNotCopies()
+        {
+            var store = new ScenarioStore("ThermalAirflowTest" + Guid.NewGuid());
+            try
+            {
+                Assert.IsNull(store.Keep(new ScenarioFile { apartment = SampleApartment.Create() }), "Nobody changed it");
+                Assert.IsNull(store.Keep(new ScenarioFile { apartment = SampleApartment.Empty() }));
+                ScenarioFile mine = File("Home");
+                Assert.AreEqual("Home", store.Keep(mine));
+                Assert.IsNull(store.Keep(mine), "Saved already");
+                mine.apartment.outdoorTemperature = 33;
+                Assert.AreEqual("Home (2)", store.Keep(mine), "The first one stays as it was");
+                Assert.AreEqual("Home", mine.apartment.name);
+                Assert.AreEqual(0, ScenarioFile.Read(store.Read("Home")).apartment.outdoorTemperature);
+                ScenarioFile second = ScenarioFile.Read(store.Read("Home (2)"));
+                Assert.AreEqual((33f, "Home (2)"), (second.apartment.outdoorTemperature, second.apartment.name));
+            }
+            finally
+            {
+                foreach (string name in store.Names) store.Delete(name);
+            }
+        }
     }
 }

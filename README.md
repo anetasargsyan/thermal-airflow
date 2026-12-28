@@ -59,6 +59,8 @@ Units are metres, seconds, °C and watts. Fan and AC flow is in m³/h.
   wall beside it.
 - What you have open, including the view and the speed, is kept in the browser and comes back on the next visit. The air
   itself starts again from the starting temperature.
+- **Start new** opens an empty room. What was open is saved first, unless it is untouched or saved already. Opening or
+  importing something else does the same.
 - **Save** keeps a named scenario in this browser only. Clearing the site's data deletes it, so export a file as a backup.
   **Export everything** writes one file with the open apartment and every saved scenario. **Import file** opens both kinds
   and never overwrites a saved scenario. Files are JSON with a version number (`ScenarioFile.cs`, `ProjectFile.cs`).

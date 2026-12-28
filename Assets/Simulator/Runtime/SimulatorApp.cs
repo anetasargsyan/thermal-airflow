@@ -150,15 +150,28 @@ namespace ThermalAirflow
         public ScenarioFile File => new() { apartment = Session.Apartment, cellSize = cellSize, view = View };
         public string Write(bool readable) => JsonUtility.ToJson(File, readable);
 
-        /// <summary>Opens a saved apartment the way it was left. It can be undone.</summary>
-        public void Open(ScenarioFile file)
+        /// <summary>Opens a made-up apartment instead of a saved one. Returns the name the old one was kept under, or null.</summary>
+        public string Begin(Apartment apartment)
         {
+            string kept = Store.Keep(File);
+            Session.Replace(apartment);
+            FrameCamera();
+            return kept;
+        }
+
+        /// <summary>
+        /// Opens a saved apartment the way it was left. It can be undone. Returns the name the old one was kept under, or null.
+        /// </summary>
+        public string Open(ScenarioFile file)
+        {
+            string kept = Store.Keep(File);
             cellSize = file.cellSize;
             Session.Replace(file.apartment);
             if (file.view.known) UseView(file.view);
             else FrameCamera();
             ViewChanged?.Invoke();
             Remember();
+            return kept;
         }
 
         void UseView(ViewSettings view)

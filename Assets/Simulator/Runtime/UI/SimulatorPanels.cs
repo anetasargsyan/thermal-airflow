@@ -74,7 +74,13 @@ namespace ThermalAirflow
         void BuildLeft()
         {
             leftPanel = root.Put(new VisualElement(), "panel", "left");
-            leftPanel.Choice(new[] { "Simulate", "Edit", "Compare" }, 0, i => SetMode((AppMode)i));
+            Action<int> mark = leftPanel.Choice(new[] { "Simulate", "Edit", "Compare" }, 0, i => SetMode((AppMode)i));
+            leftPanel.Press("Start new", () =>
+            {
+                mark((int)AppMode.Edit);
+                SetMode(AppMode.Edit);
+                edit.Begin(SampleApartment.Empty());
+            });
             simulatePanel = leftPanel.Put(new VisualElement());
             BuildSimulate();
         }

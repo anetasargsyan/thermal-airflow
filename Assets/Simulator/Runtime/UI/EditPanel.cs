@@ -113,8 +113,8 @@ namespace ThermalAirflow
             choices.AddRange(names);
             left.Pick("Open", choices, 0, i =>
             {
-                if (i == 1) Session.Replace(SampleApartment.Create());
-                else if (i == 2) Session.Replace(SampleApartment.Empty());
+                if (i == 1) Begin(SampleApartment.Create());
+                else if (i == 2) Begin(SampleApartment.Empty());
                 else if (i > 2) Open(store.Read(names[i - 3]));
             });
             if (names.Count > 0)
@@ -127,6 +127,15 @@ namespace ThermalAirflow
                 });
             if (note != "") left.Text(note, "quiet");
             note = "";
+        }
+
+        /// <summary>Leaves what was open in the list of saved scenarios, unless it is there already or was never changed.</summary>
+        public void Begin(Apartment apartment) => Say(app.Begin(apartment));
+
+        void Say(string kept)
+        {
+            if (kept != null) note = $"{note} Your last apartment is saved as '{kept}'. Find it under Open.".Trim();
+            Build();
         }
 
         void ExportAll()
@@ -143,13 +152,16 @@ namespace ThermalAirflow
             {
                 if (!ProjectFile.IsProject(json))
                 {
-                    app.Open(ScenarioFile.Read(json));
+                    Say(app.Open(ScenarioFile.Read(json)));
                     return;
                 }
                 ProjectFile project = ProjectFile.Read(json);
                 project.AddTo(store);
                 note = $"Opened '{project.current.apartment.name}' and added {project.saved.Count} saved scenarios.";
-                app.Open(project.current);
+                string message = note;
+                string kept = app.Open(project.current);
+                note = message;
+                Say(kept);
             }
             catch (LayoutException e)
             {
