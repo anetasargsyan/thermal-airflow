@@ -1,0 +1,53 @@
+// Verifies the GPU features the solver depends on. Every kernel has a result the CPU can predict exactly
+// (or within float rounding), so a pass means the numbers are right, not just that a dispatch succeeded.
+#pragma kernel FillIndex
+#pragma kernel Blur3D
+#pragma kernel WriteTexture
+#pragma kernel ReadTexture
+
+#define N 16
+
+RWStructuredBuffer<uint> _IndexOut;
+
+StructuredBuffer<float4> _FieldIn;
+RWStructuredBuffer<float4> _FieldOut;
+
+RWTexture3D<float4> _VolumeOut;
+Texture3D<float4> _VolumeIn;
+
+uint Cell(int3 c)
+{
+    c = clamp(c, 0, N - 1);
+    return c.x + N * (c.y + N * c.z);
+}
+
+[numthreads(64, 1, 1)]
+void FillIndex(uint3 id : SV_DispatchThreadID)
+{
+    _IndexOut[id.x] = id.x * 3 + 1;
+}
+
+// Six-neighbour diffusion step with no-flux edges: conserves the total exactly in real arithmetic.
+[numthreads(4, 4, 4)]
+void Blur3D(uint3 id : SV_DispatchThreadID)
+{
+    int3 c = int3(id);
+    float4 centre = _FieldIn[Cell(c)];
+    float4 sum = _FieldIn[Cell(c + int3(1, 0, 0))] + _FieldIn[Cell(c - int3(1, 0, 0))]
+               + _FieldIn[Cell(c + int3(0, 1, 0))] + _FieldIn[Cell(c - int3(0, 1, 0))]
+               + _FieldIn[Cell(c + int3(0, 0, 1))] + _FieldIn[Cell(c - int3(0, 0, 1))];
+    _FieldOut[Cell(c)] = centre + 0.1 * (sum - 6.0 * centre);
+}
+
+[numthreads(4, 4, 4)]
+void WriteTexture(uint3 id : SV_DispatchThreadID)
+{
+    _VolumeOut[id] = float4(id, 1.0);
+}
+
+[numthreads(4, 4, 4)]
+void ReadTexture(uint3 id : SV_DispatchThreadID)
+{
+    float4 v = _VolumeIn.Load(int4(id, 0));
+    _IndexOut[Cell(int3(id))] = uint(v.x) + 16u * uint(v.y) + 256u * uint(v.z);
+}

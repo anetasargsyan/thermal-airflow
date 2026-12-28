@@ -1,0 +1,6 @@
+{
+    "name": "ThermalAirflow",
+    "rootNamespace": "ThermalAirflow",
+    "references": [],
+    "autoReferenced": true
+}

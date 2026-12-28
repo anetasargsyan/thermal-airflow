@@ -140,3 +140,6 @@ crashlytics-build.properties
 
 # macOS
 .DS_Store
+
+# Burst output of Web builds
+/Data/

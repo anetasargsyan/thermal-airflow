@@ -1,0 +1,7 @@
+{
+    "name": "ThermalAirflow.Editor",
+    "rootNamespace": "ThermalAirflow.EditorTools",
+    "references": ["ThermalAirflow"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": true
+}
