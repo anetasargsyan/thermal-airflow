@@ -14,6 +14,9 @@ namespace ThermalAirflow
         [DllImport("__Internal")] static extern void ThermalAirflowSaveFile(string name, string text);
         [DllImport("__Internal")] static extern void ThermalAirflowOpenFile(int mostBytes, Action<IntPtr> callback);
 
+        [DllImport("__Internal")] static extern void ThermalAirflowShowGuide();
+        public static void ShowGuide() => ThermalAirflowShowGuide();
+
         static Action<string> opened;
 
         [AOT.MonoPInvokeCallback(typeof(Action<IntPtr>))]
@@ -27,6 +30,8 @@ namespace ThermalAirflow
             ThermalAirflowOpenFile(MostBytes, Received);
         }
 #elif UNITY_EDITOR
+        public static void ShowGuide() => Application.OpenURL("file://" + Path.GetFullPath("README.md"));
+
         public static void Save(string name, string text)
         {
             string path = UnityEditor.EditorUtility.SaveFilePanel("Export scenario", "", FileName(name), "json");
@@ -39,6 +44,8 @@ namespace ThermalAirflow
             if (path != "" && new FileInfo(path).Length <= MostBytes) done(File.ReadAllText(path));
         }
 #else
+        public static void ShowGuide() => throw new NotSupportedException();
+
         public static void Save(string name, string text) =>
             File.WriteAllText(Path.Combine(Application.persistentDataPath, FileName(name)), text);
 

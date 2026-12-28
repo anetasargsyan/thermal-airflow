@@ -116,6 +116,8 @@ namespace ThermalAirflow.EditorTools
                           $"{report.summary.totalSize / (1024 * 1024)} MB, {report.summary.totalTime}");
                 if (report.summary.result != BuildResult.Succeeded)
                     throw new BuildFailedException("Web build failed: " + report.summary.result);
+                // The page shows it as its guide.
+                File.Copy("README.md", output + "/README.md", true);
             }
             finally
             {

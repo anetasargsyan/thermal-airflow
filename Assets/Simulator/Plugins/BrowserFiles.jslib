@@ -1,4 +1,7 @@
 mergeInto(LibraryManager.library, {
+  // The page around the app shows the guide.
+  ThermalAirflowShowGuide: function () { window.showGuide(); },
+
   // Offers text as a download. Nothing leaves the computer.
   ThermalAirflowSaveFile: function (namePointer, textPointer) {
     var link = document.createElement('a');

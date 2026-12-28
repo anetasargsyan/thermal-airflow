@@ -1,86 +1,61 @@
-# thermal-airflow
+# Apartment airflow and temperature
 
-A browser-based 3D simulator of airflow and heat in an apartment, built with Unity 7 and WebGPU.
-It is an approximate comparison tool, not an HVAC sizing tool.
+Build your home in 3D, one floor at a time, and see how air and heat move through it. Try different places for the air
+conditioner before anyone drills a hole.
 
-## Build and run
+**[Open the simulator](https://anetasargsyan.github.io/thermal-airflow/)** in a current version of Chrome or Edge on a
+Windows or Mac computer. Everything runs on your computer, and nothing you build is uploaded.
 
-- Unity **7000.0.0b1** with Web Build Support. Package versions are in `Packages/packages-lock.json`.
-- In Unity, choose **Thermal Airflow > Build Web (local test)**. The output goes to `Builds/Web`.
-- Serve it with `python3 -m http.server 8123 --directory Builds/Web` and open `http://localhost:8123` in a desktop browser with WebGPU.
+![The sample apartment with warm air spreading from the air conditioner](guide/apartment.png)
 
-### Putting it on a website
+## Look around
 
-Choose **Thermal Airflow > Build Web (release)**. It takes about 8 minutes the first time and writes `Builds/Release`.
-The page unpacks the files itself, so any host for static files works, also one that can't send its own headers, and
-the site can be in a subfolder.
+You arrive in a sample apartment with the heating on.
 
-The `gh-pages` branch holds the built site for GitHub Pages. Each version replaces its files.
+- **Drag** to turn the view, **drag with the right button** to move it, and **scroll** to zoom.
+- The moving particles are the air. Orange ones are warmer than the average, blue ones are colder.
+- **Slice** shows the temperature or air speed at one height. Point at it to read a value. **All voxels** shows the whole room
+  at once, and **Hide** leaves only the moving air.
+- On the right, switch devices on and off and set the outdoor temperature. The graph shows how each room changes.
 
-- The site must use HTTPS. Browsers turn WebGPU off without it, except on this computer.
-- The page may only contact its own address. A host that adds scripts of its own, such as visitor counts, will find them blocked.
-- Upload the new files in `Build/` before `index.html`, so nobody gets a page whose files aren't there yet.
-- Scenarios are saved per address. Export everything before moving the site to another one.
+## Build your home
 
-At startup the app checks compute shaders, structured buffers, 3D textures and GPU readback against known values, and shows the result.
+1. Choose **Start new**. You get one empty room. What you had open is saved first.
+2. Click a wall and type its length. The opposite wall follows. Click the floor to set the ceiling height.
+3. With a wall selected, choose **Add a room behind this wall**. Repeat until all rooms are there.
+4. Click a selected wall again to pick one stretch of it. Under **Add here**, choose a window or door, then type its size,
+   its height from the floor and its distance from the corner.
+5. Set the wall type and what is behind each wall: outdoors, a neighbour or an unheated space. This decides how much heat
+   you lose.
 
-## Layout
+If a change doesn't fit, the panel says why and nothing happens. **Undo** takes back any change. For a house with several
+storeys, build each one separately.
 
-- `Assets/Simulator`: the simulator
-  - `Parts`: wall, window, door and device models, textures and materials
-  - `Runtime/Apartment`: the wall and opening library, and the room calculations
-  - `Runtime/Grid`: turns rooms into voxels and draws them as slices or all at once, with arrows and tracers
-  - `Runtime/Scenarios`: editing with undo, saving, files and comparisons
-  - `Runtime/UI` and `UI`: the panels on screen and their style
-  - `Runtime/Solver` and `Shaders`: airflow, temperature, walls and devices, all computed on the GPU
-  - `Tests`: run them in Unity's Test Runner, in Edit Mode
-- `Assets/ThirdParty/FluidSim3D`: reference fluid shaders (MIT), for testing only
+## Find a place for the air conditioner
 
-## What is simulated
+1. In **Edit**, choose **Add**, then **Air conditioner**. Drag it along the walls, and type its heating and cooling power from
+   the maker's data sheet.
+2. Choose **Simulate** and watch where the air goes. Look for rooms that stay warm or cold, and for strong air where you sit
+   or sleep.
+3. Give this version a name and choose **Save**. Move the unit, change the name and save again.
+4. In **Compare**, choose **Saved scenarios**, tick your versions and run them. Each one starts the same way, so the
+   temperatures side by side show which place works better.
 
-Each step runs in this order: devices, heat carried by air, walls, then airflow with warm air rising.
+## Keep your work
 
-- **Air** moves on a staggered grid and keeps its volume. Turbulence smaller than a cell is estimated (Smagorinsky).
-- **Heat** flows through cell faces, so the energy that leaves one cell enters the next.
-- **Walls, floors and ceilings** store heat in layers and lose it to outdoors, neighbours or an unheated space.
-- **Air conditioners** take in as much air as they blow out. Their heat is limited by their capacity and thermostat.
-- **Radiators and heaters** warm the air around them. Radiator output follows its water temperature (EN 442).
+Your home comes back when you return in the same browser. **Save** keeps several versions there. Clearing the browser's data
+deletes them, so use **Export everything** to get one file with all of them. **Import file** brings it back, on any computer.
 
-Not simulated: sunlight, humidity, heat radiated between surfaces, defrost cycles and wind. Leaks and tilted windows
-change the heat in a room but not its airflow. Floor and ceiling types are placeholders until they are known.
+## How far to trust it
 
-Units are metres, seconds, °C and watts. Fan and AC flow is in m³/h.
+Differences between two versions are more reliable than the temperatures themselves. Nothing has been compared with a real
+home yet, and sunlight and humidity are left out. Use it to compare ideas, not to choose the size of a unit. For results that
+matter, use **Normal 10 cm** or **Fine 5 cm** voxels. [How accurate it is](https://github.com/anetasargsyan/thermal-airflow/blob/main/VALIDATION.md)
+has the measurements.
 
-## Editing and comparing
+## If it doesn't start
 
-- **Edit**: click a room, wall, window or device and type its measurements. The overview shows each side's total length,
-  and a selected side shows its pieces. Changes that don't fit are refused with a reason.
-- A wall that gets longer takes the opposite wall and the rooms behind it along. A wider window takes its width from the
-  wall beside it.
-- What you have open, including the view and the speed, is kept in the browser and comes back on the next visit. The air
-  itself starts again from the starting temperature.
-- **Start new** opens an empty room. What was open is saved first, unless it is untouched or saved already. Opening or
-  importing something else does the same.
-- **Save** keeps a named scenario in this browser only. Clearing the site's data deletes it, so export a file as a backup.
-  **Export everything** writes one file with the open apartment and every saved scenario. **Import file** opens both kinds
-  and never overwrites a saved scenario. Files are JSON with a version number (`ScenarioFile.cs`, `ProjectFile.cs`).
-  Nothing is uploaded.
-- **Compare** runs several cases for the same simulated time with the same voxels. The AC sizes use one rating for both
-  heating and cooling, until the makers' figures are known.
+The simulator needs WebGPU, so use Chrome or Edge with graphics acceleration turned on. If it runs slowly, choose **Fast 20 cm**.
 
-## Reading the results
-
-- **Slices** can be level or upright. Point at a slice to read its temperature and air speed.
-- **Moving air** shows particles that travel with the simulated air. Orange ones are warmer than the average, blue ones
-  colder. In the speed view their colour shows their speed. **Arrows** show its direction on the slice.
-- **Sensors** record the temperature at a point. The graph shows every room's average and every sensor.
-- The speed buttons set the wanted pace. The panel shows the pace the GPU reaches.
-
-**[How accurate it is](VALIDATION.md)** lists the measured errors and what is left out. Use 10 cm voxels or smaller for
-results you want to rely on.
-
-## Changing the models
-
-Replace the FBX or texture files in `Assets/Simulator/Parts`, then choose **Thermal Airflow > Rebuild Parts Catalog**.
-Model file names are the library ids that saved apartments use, so keep them. **Thermal Airflow > Render Preview** writes
-pictures to `Logs/preview.png` and `Logs/preview-inside.png` without a Web build.
+To build or change the simulator itself, read the
+[development notes](https://github.com/anetasargsyan/thermal-airflow/blob/main/DEVELOPMENT.md).

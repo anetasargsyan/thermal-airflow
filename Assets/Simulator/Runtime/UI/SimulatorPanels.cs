@@ -75,12 +75,14 @@ namespace ThermalAirflow
         {
             leftPanel = root.Put(new VisualElement(), "panel", "left");
             Action<int> mark = leftPanel.Choice(new[] { "Simulate", "Edit", "Compare" }, 0, i => SetMode((AppMode)i));
-            leftPanel.Press("Start new", () =>
+            VisualElement start = leftPanel.Put(new VisualElement(), "group");
+            start.Put(new Button(() =>
             {
                 mark((int)AppMode.Edit);
                 SetMode(AppMode.Edit);
                 edit.Begin(SampleApartment.Empty());
-            });
+            }) { text = "Start new", focusable = false }, "choice");
+            start.Put(new Button(BrowserFiles.ShowGuide) { text = "?", tooltip = "How to use the simulator", focusable = false }, "choice", "help");
             simulatePanel = leftPanel.Put(new VisualElement());
             BuildSimulate();
         }
