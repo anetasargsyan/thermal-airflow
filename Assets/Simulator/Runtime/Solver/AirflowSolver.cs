@@ -45,14 +45,15 @@ namespace ThermalAirflow
 
         readonly ComputeShader shader;
         readonly GridBuffers buffers;
-        readonly ComputeBuffer fixedFaces, statsFirst, statsSecond;
-        readonly int fixedCount;
+        readonly ComputeBuffer statsFirst, statsSecond;
+        ComputeBuffer fixedFaces;
+        int fixedCount;
         readonly int forward, correct, viscosity, friction, applyFixed, divergence, pressure, project, reduceFields, reduceStats;
         readonly int statsCount;
 
         /// <summary>Red and black pass pairs per step. The previous pressure is the starting point, so few are enough.</summary>
         public int Iterations = 30;
-        public float MaxDeviceSpeed { get; }
+        public float MaxDeviceSpeed { get; private set; }
 
         public AirflowSolver(ComputeShader shader, GridBuffers buffers, IReadOnlyList<FixedFace> faces)
         {
@@ -69,7 +70,20 @@ namespace ThermalAirflow
             reduceFields = shader.FindKernel("ReduceFields");
             reduceStats = shader.FindKernel("ReduceStats");
 
+            SetFaces(faces);
+            int stride = Marshal.SizeOf<FieldStats>();
+            int first = (buffers.Grid.Count + ReduceGroup - 1) / ReduceGroup;
+            statsCount = (first + ReduceGroup - 1) / ReduceGroup;
+            statsFirst = new ComputeBuffer(first, stride);
+            statsSecond = new ComputeBuffer(statsCount, stride);
+        }
+
+        /// <summary>Replaces the faces where fans and air conditioners set the speed.</summary>
+        public void SetFaces(IReadOnlyList<FixedFace> faces)
+        {
             fixedCount = faces.Count;
+            fixedFaces?.Release();
+            MaxDeviceSpeed = 0;
             fixedFaces = new ComputeBuffer(Mathf.Max(1, fixedCount), 16);
             var cells = (uint[])buffers.Grid.Cells.Clone();
             var data = new uint[Mathf.Max(1, fixedCount) * 4];
@@ -84,12 +98,6 @@ namespace ThermalAirflow
             }
             fixedFaces.SetData(data);
             buffers.Cells.SetData(cells);
-
-            int stride = Marshal.SizeOf<FieldStats>();
-            int first = (buffers.Grid.Count + ReduceGroup - 1) / ReduceGroup;
-            statsCount = (first + ReduceGroup - 1) / ReduceGroup;
-            statsFirst = new ComputeBuffer(first, stride);
-            statsSecond = new ComputeBuffer(statsCount, stride);
         }
 
         /// <summary>

@@ -19,6 +19,7 @@ namespace ThermalAirflow
     public sealed class Fan
     {
         public string name = "Fan";
+        public bool on = true;
         public Vector3 position = new(1, 1, 1);
         public Vector3 direction = Vector3.forward;
         public float radius = 0.2f;

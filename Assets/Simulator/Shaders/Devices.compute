@@ -1,0 +1,87 @@
+// Heating and cooling devices. Each reads the air it senses, decides its power and hands the heat to its outlet.
+// All on the GPU, because a browser can only read results back several frames late.
+#pragma kernel RunDevices
+
+#include "Grid.hlsl"
+
+#define MODE_OFF 0
+#define MODE_HEAT 1
+#define MODE_COOL 2
+
+struct Device
+{
+    int senseFirst, senseCount;  // Cells whose air the thermostat feels. For an AC this is its intake.
+    int outFirst, outCount;      // Cells that receive the heat.
+    int mode;
+    float capacity;              // W
+    float target;                // °C, ignored without a thermostat.
+    float band;                  // °C from full power to none, or 0 without a thermostat.
+    float flow;                  // m³/s through the device, or 0 when it only warms the air around it.
+    float water;                 // °C of a radiator's water, or 0. Rated output is at 50 °C above the room.
+    float response;              // Seconds to reach about two thirds of a change in power.
+    float unused;
+};
+
+struct Status
+{
+    float power, sensed, supply, delivered;   // W, °C, °C, J. Heating is positive.
+    float remainder, a, b, c;                 // Keeps the small part of the total a float would drop.
+};
+
+StructuredBuffer<Device> _Devices;
+StructuredBuffer<uint> _DeviceCells;
+RWStructuredBuffer<Status> _Status;
+RWStructuredBuffer<float4> _StateInPlace;
+int _DeviceCount;
+float _DeltaTime, _HeatCapacity;              // J/m³K
+static const float ColdestSupply = 5.0, WarmestSupply = 55.0;
+
+[numthreads(1, 1, 1)]
+void RunDevices(uint3 id : SV_DispatchThreadID)
+{
+    // One thread, because two devices may warm the same cell.
+    for (int d = 0; d < _DeviceCount; d++)
+    {
+        Device device = _Devices[d];
+        Status status = _Status[d];
+        float sum = 0.0;
+        int i;
+        for (i = 0; i < device.senseCount; i++) sum += _StateInPlace[_DeviceCells[device.senseFirst + i]].w;
+        float sensed = sum / float(max(1, device.senseCount));
+
+        float sign = device.mode == MODE_COOL ? -1.0 : 1.0;
+        float demand = device.mode == MODE_OFF ? 0.0 : 1.0;
+        if (device.band > 0.0) demand *= saturate(sign * (device.target - sensed) / device.band);
+        float wanted = sign * demand * device.capacity;
+        if (device.water > 0.0) wanted *= pow(max(0.0, device.water - sensed) / 50.0, 1.3);
+        float power = wanted;
+        if (device.response > 0.0) power = lerp(status.power, wanted, 1.0 - exp(-_DeltaTime / device.response));
+
+        float supply = sensed;
+        if (device.flow > 0.0)
+        {
+            // Air leaving at this temperature carries exactly the heat the unit added.
+            float carried = device.flow * _HeatCapacity;
+            supply = clamp(sensed + power / carried, min(sensed, ColdestSupply), max(sensed, WarmestSupply));
+            power = (supply - sensed) * carried;
+        }
+        float warming = power * _DeltaTime / (float(max(1, device.outCount)) * _CellSize * _CellSize * _CellSize * _HeatCapacity);
+        for (i = 0; i < device.outCount; i++)
+        {
+            uint cell = _DeviceCells[device.outFirst + i];
+            float4 state = _StateInPlace[cell];
+            state.w = device.flow > 0.0 ? supply : state.w + warming;
+            _StateInPlace[cell] = state;
+        }
+
+        precise float added = power * _DeltaTime + status.remainder;
+        precise float total = status.delivered + added;
+        precise float kept = total - status.delivered;
+        status.remainder = added - kept;
+        status.delivered = total;
+        status.power = power;
+        status.sensed = sensed;
+        status.supply = supply;
+        _Status[d] = status;
+    }
+}

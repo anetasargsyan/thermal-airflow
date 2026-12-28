@@ -63,7 +63,18 @@ namespace ThermalAirflow
                     new Furniture { name = "Wardrobe", position = new Vector3(8.4f, 0, 2.6f), size = new Vector3(1.5f, 2f, 0.6f) }
                 },
                 fans = { new Fan { position = new Vector3(3.2f, 0.975f, 4.2f), direction = Vector3.right } },
-                heatSources = { new HeatSource { name = "Heater", position = new Vector3(2.4f, 0.1f, 0.3f), size = new Vector3(0.6f, 0.5f, 0.3f), watts = 1500 } }
+                airConditioners =
+                {
+                    new AirConditioner { position = new Vector3(2.85f, 2.2f, 5.75f), direction = Vector3.back, mode = DeviceMode.Heat, target = 22 }
+                },
+                heatSources =
+                {
+                    new HeatSource
+                    {
+                        name = "Radiator", position = new Vector3(0, 0.1f, 2.4f), size = new Vector3(0.1f, 0.6f, 1.2f),
+                        watts = 1500, water = 70, thermostat = true, target = 22, sensor = new Vector3(3, 1.25f, 1.5f), response = 120
+                    }
+                }
             };
         }
     }

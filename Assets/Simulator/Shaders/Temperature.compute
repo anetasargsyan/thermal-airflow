@@ -1,7 +1,6 @@
-// Heat carried by moving air, spread by turbulence, added by devices and lifting warm air.
+// Heat carried by moving air, spread by turbulence and lifting warm air.
 // Works on heat flowing through faces, so whatever leaves one cell enters the next.
 #pragma kernel Transport
-#pragma kernel AddHeat
 #pragma kernel Buoyancy
 
 #include "Grid.hlsl"
@@ -10,7 +9,6 @@ StructuredBuffer<uint> _Cells;
 StructuredBuffer<float4> _State;
 StructuredBuffer<float> _Viscosity;
 RWStructuredBuffer<float4> _StateOut;
-RWStructuredBuffer<float4> _StateInPlace;
 
 float _DeltaTime;
 float _LeakRate;       // Share of the air replaced per second.
@@ -28,6 +26,9 @@ bool FacePassable(int3 c, int axis)
     return result;
 }
 
+/// The inside of an air conditioner sits behind its fixed faces. Air carries heat across them, nothing else does.
+bool IsDevice(int3 c) { return CellKind(_Cells[CellIndex(c)]) == CELL_SOLID; }
+
 float Temperature(int3 c) { return _State[CellIndex(c)].w; }
 
 float Slope(float a, float b) { return a * b > 0.0 ? 2.0 * a * b / (a + b) : 0.0; }
@@ -43,7 +44,7 @@ float Carried(int3 c, int axis, float speed)
     // The face between "behind" and "from" belongs to whichever has the higher coordinate.
     bool known = FacePassable(speed > 0.0 ? from : behind, axis);
     float slope = 0.0;
-    if (known) slope = Slope(here - Temperature(behind), next - here);
+    if (known && !IsDevice(from) && !IsDevice(to)) slope = Slope(here - Temperature(behind), next - here);
     return here + 0.5 * (1.0 - abs(speed) * _DeltaTime / _CellSize) * slope;
 }
 
@@ -58,6 +59,7 @@ float Inflow(int3 c, int axis, float self)
         float speed = _State[a][axis];
         float mixing = AirDiffusivity + max(0.0, 0.5 * (_Viscosity[a] + _Viscosity[b]) - AirViscosity) / TurbulentPrandtl;
         mixing = min(mixing, _CellSize * _CellSize / (12.0 * _DeltaTime));
+        if (IsDevice(c) || IsDevice(c - Axis[axis])) mixing = 0.0;
         result = speed * (Carried(c, axis, speed) - self) - mixing * (_State[a].w - _State[b].w) / _CellSize;
     }
     return result;
@@ -78,20 +80,6 @@ void Transport(uint3 id : SV_DispatchThreadID)
         state.w += gain * _DeltaTime / _CellSize + _LeakRate * _DeltaTime * (_Outdoors - state.w);
     }
     _StateOut[index] = state;
-}
-
-// x = cell, y = warming in °C per second as float bits. Each cell appears once.
-StructuredBuffer<uint2> _HeatedCells;
-int _HeatedCellCount;
-
-[numthreads(64, 1, 1)]
-void AddHeat(uint3 id : SV_DispatchThreadID)
-{
-    if (int(id.x) >= _HeatedCellCount) return;
-    uint2 heat = _HeatedCells[id.x];
-    float4 state = _StateInPlace[heat.x];
-    state.w += asfloat(heat.y) * _DeltaTime;
-    _StateInPlace[heat.x] = state;
 }
 
 float _Expansion;      // Gravity over absolute reference temperature, m/s² per °C.

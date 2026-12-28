@@ -11,7 +11,7 @@ namespace ThermalAirflow
         static readonly float[] CellSizes = { 0.2f, 0.1f, 0.05f };
 
         public OrbitCamera orbitCamera;
-        public ComputeShader airflow, temperature, walls;
+        public SimulationShaders shaders;
         [Tooltip("Cell size in metres")] public float cellSize = 0.1f;
 
         static readonly Rect Panel = new(12, 12, 250, 345);
@@ -20,7 +20,8 @@ namespace ThermalAirflow
         SimulationRunner simulation;
         string problem;
         float heatLoss;
-        bool lossPending;
+        bool lossPending, statusPending;
+        DeviceStatus[] status = Array.Empty<DeviceStatus>();
 
         void Start() => Load(SampleApartment.Create());
 
@@ -44,12 +45,13 @@ namespace ThermalAirflow
             slice.Show(null);
             simulation?.Dispose();
             simulation = null;
+            status = Array.Empty<DeviceStatus>();
             problem = null;
             try
             {
                 float started = Time.realtimeSinceStartup;
-                var grid = new VoxelGrid(GetComponent<ApartmentView>().Layout, apartment.furniture, cellSize);
-                simulation = new SimulationRunner(airflow, temperature, walls, grid, apartment);
+                var grid = new VoxelGrid(GetComponent<ApartmentView>().Layout, apartment.furniture, cellSize, apartment.airConditioners);
+                simulation = new SimulationRunner(shaders, grid, apartment);
                 slice.Show(simulation.Buffers);
                 Debug.Log($"[Simulator] Grid {grid.Size.x} × {grid.Size.y} × {grid.Size.z} at {cellSize * 100:F0} cm, " +
                           $"{grid.AirCells} air cells, {grid.Faces.Count} surface faces, " +
@@ -72,6 +74,15 @@ namespace ThermalAirflow
         {
             if (simulation == null) return;
             simulation.Update(Time.unscaledDeltaTime);
+            if (!statusPending && Time.frameCount % 10 == 0)
+            {
+                statusPending = true;
+                simulation.Devices.RequestStatus(result =>
+                {
+                    statusPending = false;
+                    if (result != null) status = result;
+                });
+            }
             if (lossPending || Time.frameCount % 30 != 0) return;
             lossPending = true;
             simulation.Walls.RequestLosses(losses =>
@@ -138,8 +149,51 @@ namespace ThermalAirflow
             }
             if (problem != null) GUILayout.Label(problem);
             GUILayout.EndArea();
-            bool overPanel = Panel.Contains(Event.current.mousePosition);
-            if (Event.current.type == EventType.Repaint) orbitCamera.pointerOverPanel = overPanel;
+            Rect side = DevicePanel(Screen.width / scale);
+            Vector2 mouse = Event.current.mousePosition;
+            if (Event.current.type == EventType.Repaint) orbitCamera.pointerOverPanel = Panel.Contains(mouse) || side.Contains(mouse);
+        }
+
+        /// <summary>Changes apply to the running simulation at once.</summary>
+        Rect DevicePanel(float screenWidth)
+        {
+            const float width = 250;
+            int count = apartment.fans.Count + apartment.airConditioners.Count + apartment.heatSources.Count;
+            var area = new Rect(screenWidth - width - 12, 12, width, 20 + 40 * apartment.fans.Count + 88 * (count - apartment.fans.Count));
+            if (count == 0 || simulation == null) return default;
+            GUILayout.BeginArea(area, GUI.skin.box);
+            GUI.changed = false;
+            foreach (Fan fan in apartment.fans)
+            {
+                fan.on = GUILayout.Toggle(fan.on, $" {fan.name}, {fan.flow:F0} m³/h");
+                fan.flow = Mathf.Round(GUILayout.HorizontalSlider(fan.flow, 200, 3000) / 50) * 50;
+            }
+            int index = 0;
+            foreach (AirConditioner unit in apartment.airConditioners)
+            {
+                GUILayout.Label($"{unit.name}: {Power(index)}{Supply(index)}");
+                unit.mode = (DeviceMode)GUILayout.Toolbar((int)unit.mode, new[] { "Off", "Heat", "Cool" });
+                unit.target = Target(unit.target);
+                index++;
+            }
+            foreach (HeatSource source in apartment.heatSources)
+            {
+                source.on = GUILayout.Toggle(source.on, $" {source.name}: {Power(index)}");
+                if (source.thermostat) source.target = Target(source.target);
+                index++;
+            }
+            if (GUI.changed) simulation.ApplySettings();
+            GUILayout.EndArea();
+            return area;
+        }
+
+        string Power(int device) => device < status.Length ? $"{status[device].Power:F0} W" : "";
+        string Supply(int device) => device < status.Length ? $", blows {status[device].Supply:F0} °C" : "";
+
+        static float Target(float target)
+        {
+            GUILayout.Label($"Target {target:F1} °C");
+            return Mathf.Round(GUILayout.HorizontalSlider(target, 16, 30) * 2) / 2;
         }
     }
 }

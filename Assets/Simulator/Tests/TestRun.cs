@@ -43,6 +43,8 @@ namespace ThermalAirflow.Tests
         };
 
         public WallSolver Walls => runner.Walls;
+        public DeviceSolver Devices => runner.Devices;
+        public void ApplySettings() => runner.ApplySettings();
 
         public static ComputeShader Shader(string name) =>
             AssetDatabase.LoadAssetAtPath<ComputeShader>($"Assets/Simulator/Shaders/{name}.compute");
@@ -50,8 +52,11 @@ namespace ThermalAirflow.Tests
         public TestRun(Apartment apartment, float cell, params Fan[] fans)
         {
             apartment.fans = fans.ToList();
-            Grid = new VoxelGrid(ApartmentLayout.Build(apartment), apartment.furniture, cell);
-            runner = new SimulationRunner(Shader("Airflow"), Shader("Temperature"), Shader("Walls"), Grid, apartment);
+            Grid = new VoxelGrid(ApartmentLayout.Build(apartment), apartment.furniture, cell, apartment.airConditioners);
+            runner = new SimulationRunner(new SimulationShaders
+            {
+                airflow = Shader("Airflow"), temperature = Shader("Temperature"), walls = Shader("Walls"), devices = Shader("Devices")
+            }, Grid, apartment);
             MaxDeviceSpeed = runner.MaxDeviceSpeed;
         }
 

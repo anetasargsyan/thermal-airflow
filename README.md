@@ -16,8 +16,25 @@ At startup the app checks compute shaders, structured buffers, 3D textures and G
 - `Assets/Simulator`: the simulator
   - `Parts`: wall, window, door and device models, textures and materials
   - `Runtime/Apartment`: the wall and opening library, and the room calculations
+  - `Runtime/Grid`: turns rooms into voxels and draws them, as a slice or all at once
+  - `Runtime/Solver` and `Shaders`: airflow, temperature, walls and devices, all computed on the GPU
   - `Tests`: run them in Unity's Test Runner, in Edit Mode
 - `Assets/ThirdParty/FluidSim3D`: reference fluid shaders (MIT), for testing only
+
+## What is simulated
+
+Each step runs in this order: devices, heat carried by air, walls, then airflow with warm air rising.
+
+- **Air** moves on a staggered grid and keeps its volume. Turbulence smaller than a cell is estimated (Smagorinsky).
+- **Heat** flows through cell faces, so the energy that leaves one cell enters the next.
+- **Walls, floors and ceilings** store heat in layers and lose it to outdoors, neighbours or an unheated space.
+- **Air conditioners** take in as much air as they blow out. Their heat is limited by their capacity and thermostat.
+- **Radiators and heaters** warm the air around them. Radiator output follows its water temperature (EN 442).
+
+Not simulated: sunlight, humidity, heat radiated between surfaces, defrost cycles and wind. Leaks and tilted windows
+change the heat in a room but not its airflow. Floor and ceiling types are placeholders until they are known.
+
+Units are metres, seconds, °C and watts. Fan and AC flow is in m³/h.
 
 ## Changing the models
 

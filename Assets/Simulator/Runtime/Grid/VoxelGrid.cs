@@ -69,7 +69,8 @@ namespace ThermalAirflow
         readonly List<(Rect rect, float height, WallType wall)> corners = new();
         readonly int[] floorSurface, ceilingSurface;
 
-        public VoxelGrid(IReadOnlyList<LayoutRoom> layout, IReadOnlyList<Furniture> furniture, float cellSize)
+        public VoxelGrid(IReadOnlyList<LayoutRoom> layout, IReadOnlyList<Furniture> furniture, float cellSize,
+            IReadOnlyList<AirConditioner> units = null)
         {
             if (!(cellSize > 0)) throw new ArgumentOutOfRangeException(nameof(cellSize));
             if (layout.Count >= OutsideZone) throw new LayoutException("Too many rooms.");
@@ -96,6 +97,7 @@ namespace ThermalAirflow
 
             Classify();
             if (furniture != null) foreach (Furniture item in furniture) Fill(item);
+            if (units != null) foreach (AirConditioner unit in units) Fill(unit);
             CloseFaces();
             MarkOpenings();
             CollectFaces();
@@ -232,6 +234,17 @@ namespace ThermalAirflow
                 if (c.x < item.position.x || c.y < item.position.y || c.z < item.position.z ||
                     c.x >= end.x || c.y >= end.y || c.z >= end.z) continue;
                 Cells[Index(x, y, z)] = Pack(CellKind.Solid, 0);
+            }
+        }
+
+        /// <summary>Unlike furniture, a unit keeps its room's number, because air enters and leaves it.</summary>
+        void Fill(AirConditioner unit)
+        {
+            foreach (Vector3Int c in unit.Cells(this).allPositionsWithin)
+            {
+                if (!Contains(c) || Kind(Index(c.x, c.y, c.z)) != CellKind.Air)
+                    throw new LayoutException($"{unit.name} doesn't fit: it reaches into a wall, the ceiling or furniture.");
+                Cells[Index(c.x, c.y, c.z)] = Pack(CellKind.Solid, Zone(Index(c.x, c.y, c.z)));
             }
         }
 

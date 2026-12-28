@@ -37,9 +37,12 @@ namespace ThermalAirflow.EditorTools
             if (!app.TryGetComponent(out GridSliceView slice)) slice = app.gameObject.AddComponent<GridSliceView>();
             slice.shader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Simulator/Shaders/GridSlice.shader");
             slice.volumeShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Simulator/Shaders/GridVolume.shader");
-            app.airflow = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Simulator/Shaders/Airflow.compute");
-            app.temperature = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Simulator/Shaders/Temperature.compute");
-            app.walls = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Simulator/Shaders/Walls.compute");
+            ComputeShader Compute(string name) =>
+                AssetDatabase.LoadAssetAtPath<ComputeShader>($"Assets/Simulator/Shaders/{name}.compute");
+            app.shaders = new SimulationShaders
+            {
+                airflow = Compute("Airflow"), temperature = Compute("Temperature"), walls = Compute("Walls"), devices = Compute("Devices")
+            };
             Camera camera = Camera.main;
             app.orbitCamera = camera.TryGetComponent(out OrbitCamera orbit) ? orbit : camera.gameObject.AddComponent<OrbitCamera>();
             Light(camera);
@@ -154,7 +157,7 @@ namespace ThermalAirflow.EditorTools
             view.Draw();
             Shoot("Logs/preview-voxels-standing-out.png");
             view.shape = GridShape.Hidden;
-            camera.transform.SetPositionAndRotation(new Vector3(4.6f, 1.6f, 0.8f), Quaternion.Euler(3, -28, 0));
+            camera.transform.SetPositionAndRotation(new Vector3(5.2f, 1.6f, 0.6f), Quaternion.Euler(3, -48, 0));
             Shoot("Logs/preview-inside.png");
             camera.targetTexture = null;
         }

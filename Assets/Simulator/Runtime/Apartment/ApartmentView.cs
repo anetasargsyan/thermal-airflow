@@ -37,7 +37,58 @@ namespace ThermalAirflow
                 Vector3 flat = new(fan.direction.x, 0, fan.direction.z);
                 if (flat.sqrMagnitude > 0) holder.localRotation = Quaternion.LookRotation(-flat, Vector3.up);
             }
+            foreach (AirConditioner unit in apartment.airConditioners)
+                Device("Device_AC_Indoor", unit.name, unit.position + Vector3.down * unit.height / 2, unit.direction,
+                    new Vector3(unit.width / 1f, unit.height / 0.35f, unit.depth / 0.21f));
+            foreach (HeatSource source in apartment.heatSources)
+            {
+                // The longer horizontal side runs along the wall, and the radiator faces the middle of its room.
+                bool alongX = source.size.x >= source.size.z;
+                Vector3 middle = source.position + new Vector3(source.size.x, 0, source.size.z) / 2;
+                Vector3 inward = RoomMiddle(middle) - middle;
+                Vector3 facing = alongX ? new Vector3(0, 0, Mathf.Sign(inward.z)) : new Vector3(Mathf.Sign(inward.x), 0, 0);
+                float width = alongX ? source.size.x : source.size.z, depth = alongX ? source.size.z : source.size.x;
+                Device("Device_Panel_Radiator", source.name, middle - facing * depth / 2, facing,
+                    new Vector3(width / 1f, source.size.y / 0.6f, depth / 0.1f));
+            }
             ShowCeilings(showCeilings);
+        }
+
+        /// <summary>Places a device by the bottom middle of its back. Models face -z, their room side.</summary>
+        void Device(string id, string label, Vector3 back, Vector3 facing, Vector3 scale)
+        {
+            Transform holder = Child(label, transform);
+            Transform model = Instantiate(catalog.Model(id), holder, false).transform;
+            Bounds bounds = default;
+            bool first = true;
+            foreach (Renderer r in model.GetComponentsInChildren<Renderer>())
+            {
+                if (first) bounds = r.bounds;
+                else bounds.Encapsulate(r.bounds);
+                first = false;
+            }
+            Vector3 anchor = holder.InverseTransformPoint(new Vector3(bounds.center.x, bounds.min.y, bounds.max.z));
+            model.localPosition -= anchor;
+            holder.localScale = scale;
+            holder.localPosition = back;
+            holder.localRotation = Quaternion.LookRotation(-new Vector3(facing.x, 0, facing.z), Vector3.up);
+        }
+
+        Vector3 RoomMiddle(Vector3 near)
+        {
+            Vector3 best = near;
+            float distance = float.MaxValue;
+            foreach (LayoutRoom room in Layout)
+            {
+                Vector2 sum = Vector2.zero;
+                foreach (LayoutSide side in room.Sides) sum += side.Start;
+                sum /= room.Sides.Count;
+                var middle = new Vector3(sum.x, near.y, sum.y);
+                if ((middle - near).sqrMagnitude >= distance) continue;
+                distance = (middle - near).sqrMagnitude;
+                best = middle;
+            }
+            return best;
         }
 
         public void ShowCeilings(bool visible)

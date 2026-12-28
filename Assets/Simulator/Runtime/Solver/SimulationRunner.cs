@@ -1,9 +1,14 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace ThermalAirflow
 {
+    [Serializable]
+    public struct SimulationShaders
+    {
+        public ComputeShader airflow, temperature, walls, devices;
+    }
+
     /// <summary>
     /// Runs the solver at its own pace. Simulated time is counted in solver steps, never taken from the clock, and the
     /// number of steps per frame follows the frame rate so the browser stays responsive.
@@ -15,6 +20,8 @@ namespace ThermalAirflow
         readonly AirflowSolver solver;
         readonly TemperatureSolver temperature;
         readonly WallSolver walls;
+        readonly DeviceSolver devices;
+        readonly Apartment apartment;
         readonly GridBuffers buffers;
         bool statsPending;
         float budget = 1, owed;
@@ -29,24 +36,31 @@ namespace ThermalAirflow
         /// <summary>Set when the numbers stopped making sense. The simulation pauses instead of showing nonsense.</summary>
         public bool Failed { get; private set; }
 
-        public SimulationRunner(ComputeShader airflow, ComputeShader heat, ComputeShader wallHeat, VoxelGrid grid, Apartment apartment)
+        public SimulationRunner(SimulationShaders shaders, VoxelGrid grid, Apartment apartment)
         {
-            var faces = new List<FixedFace>();
-            foreach (Fan fan in apartment.fans) fan.AddFaces(grid, faces);
-            var heating = new Dictionary<int, float>();
-            foreach (HeatSource source in apartment.heatSources) source.AddCells(grid, heating);
-
+            this.apartment = apartment;
             float start = apartment.startTemperature, outdoors = apartment.outdoorTemperature;
             float reference = grid.OpenToOutside ? outdoors : start;
             buffers = new GridBuffers(grid, start, outdoors, TemperatureSolver.Expansion(reference) * (start - reference));
-            solver = new AirflowSolver(airflow, buffers, faces);
-            temperature = new TemperatureSolver(heat, buffers, heating, reference)
+            devices = new DeviceSolver(shaders.devices, buffers, apartment);
+            solver = new AirflowSolver(shaders.airflow, buffers, devices.Faces());
+            temperature = new TemperatureSolver(shaders.temperature, buffers, reference)
                 { AirChangesPerHour = apartment.airChangesPerHour, Outdoors = outdoors };
-            walls = new WallSolver(wallHeat, buffers, apartment);
+            walls = new WallSolver(shaders.walls, buffers, apartment);
+        }
+
+        /// <summary>Takes changed device settings and surrounding temperatures without starting over.</summary>
+        public void ApplySettings()
+        {
+            devices.ApplySettings();
+            solver.SetFaces(devices.Faces());
+            walls.SetTemperatures(apartment);
+            temperature.AirChangesPerHour = apartment.airChangesPerHour;
         }
 
         void Step(float dt)
         {
+            devices.Step(dt);
             temperature.MoveHeat(dt);
             walls.Step(dt);
             solver.Step(dt, temperature.LiftWarmAir);
@@ -56,6 +70,7 @@ namespace ThermalAirflow
 
         public GridBuffers Buffers => buffers;
         public WallSolver Walls => walls;
+        public DeviceSolver Devices => devices;
 
         public void Update(float frameTime)
         {
@@ -101,7 +116,7 @@ namespace ThermalAirflow
         public void Dispose()
         {
             solver.Dispose();
-            temperature.Dispose();
+            devices.Dispose();
             walls.Dispose();
             buffers.Dispose();
         }

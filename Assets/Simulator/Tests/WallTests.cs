@@ -13,6 +13,7 @@ namespace ThermalAirflow.Tests
             apartment.furniture.Clear();
             apartment.fans.Clear();
             apartment.heatSources.Clear();
+            apartment.airConditioners.Clear();
             apartment.rooms[0].sides[2].pieces[1].state = OpeningState.Closed;
             apartment.outdoorTemperature = -5;
             return apartment;
