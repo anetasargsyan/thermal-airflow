@@ -75,7 +75,8 @@ Units are metres, seconds, °C and watts. Fan and AC flow is in m³/h.
 ## Reading the results
 
 - **Slices** can be level or upright. Point at a slice to read its temperature and air speed.
-- **Tracers** move at the speed of the simulated air. **Arrows** show its direction on the slice.
+- **Moving air** shows particles that travel with the simulated air. Orange ones are warmer than the average, blue ones
+  colder. In the speed view their colour shows their speed. **Arrows** show its direction on the slice.
 - **Sensors** record the temperature at a point. The graph shows every room's average and every sensor.
 - The speed buttons set the wanted pace. The panel shows the pace the GPU reaches.
 

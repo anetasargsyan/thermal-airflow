@@ -81,6 +81,7 @@ namespace ThermalAirflow
             if (!tracers) return;
             view.SetGrid(tracerMaterial);
             tracerMaterial.SetBuffer("_Tracers", particles);
+            tracerMaterial.SetFloat("_Ordinary", view.ordinary);
             Graphics.RenderPrimitives(new RenderParams(tracerMaterial) { worldBounds = bounds, shadowCastingMode = ShadowCastingMode.Off },
                 MeshTopology.Triangles, 6, Tracers);
         }

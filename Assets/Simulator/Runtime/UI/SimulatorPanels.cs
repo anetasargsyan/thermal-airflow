@@ -22,7 +22,7 @@ namespace ThermalAirflow
         ComparePanel compare;
         VisualElement leftPanel, simulatePanel, bottomPanel;
         VisualElement root, slicePanel, voxelPanel, hideDegrees, hideSpeed, devices, rooms, tags, legend, ticks;
-        Label status, problem, probeTag;
+        Label status, problem, probeTag, airNote;
         HistoryGraph graph;
         readonly List<(Label value, Func<string> read)> live = new();
         readonly List<Label> sensorTags = new();
@@ -100,7 +100,8 @@ namespace ThermalAirflow
                 v => v < 0.01f ? "Every voxel shown" : $"Hide air slower than {v:F2} m/s", v => view.hideSpeed = v);
 
             left.Switch("Arrows", flow.arrows, on => flow.arrows = on);
-            left.Switch("Moving tracers", flow.tracers, on => flow.tracers = on);
+            left.Switch("Moving air", flow.tracers, on => { flow.tracers = on; Arrange(); });
+            airNote = left.Text("Orange is warmer than average, blue is colder.", "quiet");
 
             left.Text("Detail", "quiet");
             left.Choice(new[] { "Fast 20 cm", "Normal 10 cm", "Fine 5 cm" }, Array.IndexOf(SimulatorApp.CellSizes, app.cellSize),
@@ -137,6 +138,7 @@ namespace ThermalAirflow
                 else view.z = v;
             });
 
+            airNote.Show(flow.tracers && view.mode != SliceMode.Speed);
             bool scale = view.mode != SliceMode.Rooms;
             legend.Show(scale);
             legend.MarkDirtyRepaint();

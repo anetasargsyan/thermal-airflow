@@ -1,4 +1,5 @@
-// Short streaks along each tracer's path, as long as the way it travelled in the last quarter second.
+// Short streaks along each tracer's path, as long as the way it travelled in the last quarter second. Outside the speed
+// view they show heat: air near the average stays faint, and warmer or colder air gets stronger, larger and coloured.
 Shader "ThermalAirflow/Tracers"
 {
     SubShader
@@ -19,6 +20,15 @@ Shader "ThermalAirflow/Tracers"
             #include "Tracers.hlsl"
 
             StructuredBuffer<Tracer> _Tracers;
+            float _Ordinary;   // The average temperature, °C
+
+            /// Same hues as the legend without its pale middle, which can't be seen on a bright wall.
+            float3 HeatColour(float difference)
+            {
+                float3 cold = lerp(float3(0.10, 0.50, 0.95), float3(0.02, 0.08, 0.60), saturate(-difference / 8.0));
+                float3 warm = lerp(float3(1.00, 0.45, 0.05), float3(0.75, 0.02, 0.04), saturate(difference / 8.0));
+                return lerp(float3(0.75, 0.78, 0.80), difference < 0.0 ? cold : warm, saturate((abs(difference) - 0.15) / 0.85));
+            }
 
             struct Varyings
             {
@@ -35,7 +45,10 @@ Shader "ThermalAirflow/Tracers"
                 float speed = length(t.velocity);
                 float3 head = _GridOrigin + t.position * _CellSize;
                 float3 view = normalize(_WorldSpaceCameraPos - head);
-                float width = 0.0011 * distance(_WorldSpaceCameraPos, head);
+                bool heat = _Mode < 0.5 || _Mode > 1.5;
+                float difference = t.temperature - _Ordinary;
+                float strong = heat ? saturate((abs(difference) - 0.15) / 0.85) : 0.0;
+                float width = lerp(0.0011, 0.0019, strong) * distance(_WorldSpaceCameraPos, head);
                 float3 along = speed > 1e-4 ? t.velocity / speed : UNITY_MATRIX_V[0].xyz;
                 float3 across = normalize(cross(along, view) + 1e-5);
                 float len = max(speed * 0.25, 2.0 * width);
@@ -43,9 +56,9 @@ Shader "ThermalAirflow/Tracers"
                 Varyings o;
                 float3 world = head + along * ((corner.x - 1.0) * len) + across * (corner.y * width);
                 o.position = t.life > 0.0 ? TransformWorldToHClip(world) : float4(0, 0, 0, 1);
-                float3 colour = _Mode < 0.5 ? float3(0.05, 0.08, 0.12) : ValueColour(_Mode > 1.5 ? t.temperature : speed);
+                float3 colour = heat ? HeatColour(difference) : ValueColour(speed) * 0.85;
                 float fade = saturate(t.age) * saturate(t.life - t.age);
-                o.colour = float4(colour * 0.85, fade * lerp(0.25, 1.0, saturate(speed / 0.1)));
+                o.colour = float4(colour, fade * max(strong, lerp(0.25, heat ? 0.6 : 1.0, saturate(speed / 0.1))));
                 o.uv = corner;
                 return o;
             }
