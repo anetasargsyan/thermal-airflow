@@ -3,6 +3,8 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
+using ThermalAirflow.ReferenceTest;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -29,6 +31,35 @@ namespace ThermalAirflow.EditorTools
         [MenuItem("Thermal Airflow/Build Web (local test)")]
         public static void BuildLocal()
         {
+            Build(Scenes, Output);
+        }
+
+        /// <summary>Builds only the reference solver test, so its shaders never reach the simulator build.</summary>
+        [MenuItem("Thermal Airflow/Build Reference Solver Test")]
+        public static void BuildReferenceTest()
+        {
+            const string root = "Assets/ThirdParty/FluidSim3D/";
+            const string scenePath = root + "Test/ReferenceSolverTest.unity";
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+            var test = new GameObject("Reference solver test").AddComponent<ReferenceSolverTest>();
+            ComputeShader Load(string name) =>
+                AssetDatabase.LoadAssetAtPath<ComputeShader>($"{root}Shaders/{name}.compute")
+                ?? throw new BuildFailedException("Missing reference shader " + name);
+            test.impulse = Load("ApplyImpulse");
+            test.advect = Load("ApplyAdvection");
+            test.buoyancy = Load("ApplyBuoyancy");
+            test.vorticity = Load("ComputeVorticity");
+            test.confinement = Load("ComputeConfinement");
+            test.divergence = Load("ComputeDivergence");
+            test.jacobi = Load("ComputeJacobi");
+            test.projection = Load("ComputeProjection");
+            test.obstacles = Load("ComputeObstacles");
+            EditorSceneManager.SaveScene(scene, scenePath);
+            Build(new[] { scenePath }, "Builds/ReferenceTest");
+        }
+
+        static void Build(string[] scenes, string output)
+        {
             Configure();
             var compression = PlayerSettings.WebGL.compressionFormat;
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
@@ -36,8 +67,8 @@ namespace ThermalAirflow.EditorTools
             {
                 var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
                 {
-                    scenes = Scenes,
-                    locationPathName = Output,
+                    scenes = scenes,
+                    locationPathName = output,
                     target = BuildTarget.WebGL,
                     targetGroup = BuildTargetGroup.WebGL,
                     options = BuildOptions.None

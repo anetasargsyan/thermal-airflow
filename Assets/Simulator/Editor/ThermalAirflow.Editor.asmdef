@@ -1,7 +1,12 @@
 {
     "name": "ThermalAirflow.Editor",
     "rootNamespace": "ThermalAirflow.EditorTools",
-    "references": ["ThermalAirflow"],
-    "includePlatforms": ["Editor"],
+    "references": [
+        "ThermalAirflow",
+        "ThermalAirflow.ReferenceTest"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
     "autoReferenced": true
 }

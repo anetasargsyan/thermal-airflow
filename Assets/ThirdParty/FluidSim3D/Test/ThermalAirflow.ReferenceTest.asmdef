@@ -1,0 +1,6 @@
+{
+    "name": "ThermalAirflow.ReferenceTest",
+    "rootNamespace": "ThermalAirflow.ReferenceTest",
+    "references": [],
+    "autoReferenced": true
+}
