@@ -6,7 +6,7 @@ namespace ThermalAirflow
     [Serializable]
     public struct SimulationShaders
     {
-        public ComputeShader airflow, temperature, walls, devices;
+        public ComputeShader airflow, temperature, walls, devices, measure;
     }
 
     /// <summary>
@@ -22,6 +22,7 @@ namespace ThermalAirflow
         readonly WallSolver walls;
         readonly DeviceSolver devices;
         readonly Apartment apartment;
+        readonly Measurements measurements;
         readonly GridBuffers buffers;
         bool statsPending;
         float budget = 1, owed;
@@ -47,6 +48,7 @@ namespace ThermalAirflow
             temperature = new TemperatureSolver(shaders.temperature, buffers, reference)
                 { AirChangesPerHour = apartment.airChangesPerHour, Outdoors = outdoors };
             walls = new WallSolver(shaders.walls, buffers, apartment);
+            measurements = new Measurements(shaders.measure, buffers, apartment.rooms.Count);
         }
 
         /// <summary>Takes changed device settings and surrounding temperatures without starting over.</summary>
@@ -66,11 +68,15 @@ namespace ThermalAirflow
             solver.Step(dt, temperature.LiftWarmAir);
             LastStep = dt;
             Time += dt;
+            Stepped?.Invoke(dt);
         }
 
         public GridBuffers Buffers => buffers;
         public WallSolver Walls => walls;
         public DeviceSolver Devices => devices;
+        public Measurements Measurements => measurements;
+        /// <summary>Raised after every solver step with its length in seconds.</summary>
+        public event Action<float> Stepped;
 
         public void Update(float frameTime)
         {
@@ -118,6 +124,7 @@ namespace ThermalAirflow
             solver.Dispose();
             devices.Dispose();
             walls.Dispose();
+            measurements.Dispose();
             buffers.Dispose();
         }
     }

@@ -1,0 +1,62 @@
+// Room statistics and point sensors. Everything is reduced here, so only a few numbers travel back.
+#pragma kernel ReduceCells
+#pragma kernel WriteResults
+#pragma kernel ReadPoints
+
+#include "GridColour.hlsl"
+
+struct Reading { float sum, low, high, speed; };
+
+StructuredBuffer<uint> _RoomCells;       // Air cells, sorted by room.
+StructuredBuffer<uint2> _Ranges;         // First and count. A range never spans two rooms.
+RWStructuredBuffer<Reading> _ReadingsOut;
+StructuredBuffer<Reading> _Readings;
+StructuredBuffer<uint> _Points;
+RWStructuredBuffer<float4> _Results;     // One reading per group of ranges, then velocity and temperature per point.
+int _RangeCount, _PointCount, _FirstPoint;
+
+int3 CellAt(uint index)
+{
+    int i = int(index);
+    return int3(i % GRID_SIZE.x, (i / GRID_SIZE.x) % GRID_SIZE.y, i / (GRID_SIZE.x * GRID_SIZE.y));
+}
+
+[numthreads(64, 1, 1)]
+void ReduceCells(uint3 id : SV_DispatchThreadID)
+{
+    if (int(id.x) >= _RangeCount) return;
+    uint2 range = _Ranges[id.x];
+    Reading r = { 0.0, 1e9, -1e9, 0.0 };
+    for (uint i = 0u; i < range.y; i++)
+    {
+        int3 c = CellAt(_RoomCells[range.x + i]);
+        float t = _State[CellIndex(c)].w;
+        r.sum += t;
+        r.low = min(r.low, t);
+        r.high = max(r.high, t);
+        r.speed += length(Centre(c));
+    }
+    _ReadingsOut[id.x] = r;
+}
+
+[numthreads(64, 1, 1)]
+void WriteResults(uint3 id : SV_DispatchThreadID)
+{
+    if (int(id.x) >= _RangeCount) return;
+    uint2 range = _Ranges[id.x];
+    float4 r = float4(0.0, 1e9, -1e9, 0.0);
+    for (uint i = 0u; i < range.y; i++)
+    {
+        Reading a = _Readings[range.x + i];
+        r = float4(r.x + a.sum, min(r.y, a.low), max(r.z, a.high), r.w + a.speed);
+    }
+    _Results[id.x] = r;
+}
+
+[numthreads(64, 1, 1)]
+void ReadPoints(uint3 id : SV_DispatchThreadID)
+{
+    if (int(id.x) >= _PointCount) return;
+    int3 c = CellAt(_Points[id.x]);
+    _Results[_FirstPoint + int(id.x)] = float4(Centre(c), _State[CellIndex(c)].w);
+}

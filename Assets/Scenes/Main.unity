@@ -131,6 +131,9 @@ GameObject:
   - component: {fileID: 1096280330}
   - component: {fileID: 1096280329}
   - component: {fileID: 1096280332}
+  - component: {fileID: 1096280335}
+  - component: {fileID: 1096280334}
+  - component: {fileID: 1096280333}
   m_Layer: 0
   m_Name: Simulator
   m_TagString: Untagged
@@ -156,6 +159,7 @@ MonoBehaviour:
     temperature: {fileID: 7200000, guid: cee74bb13eb0b4c29b68b384b303f266, type: 3}
     walls: {fileID: 7200000, guid: d23ba8e0885f4469ab002542f8a8d3da, type: 3}
     devices: {fileID: 7200000, guid: c786e646a751347e0b6ff316a0d89abc, type: 3}
+    measure: {fileID: 7200000, guid: f50455224490f4c609a4fe34a634eb8b, type: 3}
   cellSize: 0.1
 --- !u!114 &1096280330
 MonoBehaviour:
@@ -200,16 +204,74 @@ MonoBehaviour:
   shader: {fileID: 4800000, guid: e0c6a707ebe4a4aeba57b050aadb794c, type: 3}
   volumeShader: {fileID: 4800000, guid: 390d633abf1fe47a78db2310c298dd64, type: 3}
   shape: 1
+  direction: 0
   height: 1.1
+  x: 2.85
+  z: 2.9
   mode: 2
   fastest: 1
-  coldest: 15
+  coldest: 14
   warmest: 30
   opacity: 0.7
   cubeSize: 0.35
   hideDegrees: 0
   hideSpeed: 0
   ordinary: 20
+--- !u!114 &1096280333
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1096280328}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dd46f75974c12428080bf1e9b3582618, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ThermalAirflow::ThermalAirflow.SimulatorPanels
+  style: {fileID: 7433441132597879392, guid: c52a2feebf9b24562b1de3a740758641, type: 3}
+--- !u!114 &1096280334
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1096280328}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 19102, guid: 0000000000000000e000000000000000, type: 0}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.dll::UnityEngine.UIElements.UIDocument
+  m_PanelSettings: {fileID: 11400000, guid: 349eb2688cd2f4904bb3ccd9a211e1c8, type: 2}
+  m_ParentUI: {fileID: 0}
+  sourceAsset: {fileID: 0}
+  m_SortingOrder: 0
+  m_Position: 0
+  m_WorldSpaceSizeMode: 1
+  m_WorldSpaceWidth: 1920
+  m_WorldSpaceHeight: 1080
+  m_PivotReferenceSize: 0
+  m_Pivot: 0
+  m_WorldSpaceCollider: {fileID: 0}
+  m_GenerateAccessibilityHierarchy: 1
+--- !u!114 &1096280335
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1096280328}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4a678b04e8974dada54ca6c03418d82, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ThermalAirflow::ThermalAirflow.FlowView
+  arrowShader: {fileID: 4800000, guid: 87e08d66d7db0488cbb7a77c698d5e81, type: 3}
+  tracerShader: {fileID: 4800000, guid: d3bcccb1e02a0483abfc42b0943cbc4d, type: 3}
+  tracerCompute: {fileID: 7200000, guid: 4cb238d3934d34d008ca07e91c0d862e, type: 3}
+  arrows: 0
+  tracers: 1
+  spacing: 0.3
 --- !u!1 &1128507944
 GameObject:
   m_ObjectHideFlags: 0

@@ -1,0 +1,90 @@
+// Weightless particles that go exactly where the simulated air goes, in simulated time. Still air leaves them still.
+#pragma kernel Advance
+
+#include "GridColour.hlsl"
+#include "Tracers.hlsl"
+
+RWStructuredBuffer<Tracer> _TracersOut;
+int _TracerCount, _Seed;
+float _DeltaTime;
+
+static const int3 Axis[3] = { int3(1, 0, 0), int3(0, 1, 0), int3(0, 0, 1) };
+
+uint Hash(uint x)
+{
+    x ^= x >> 16; x *= 0x7feb352du;
+    x ^= x >> 15; x *= 0x846ca68bu;
+    return x ^ (x >> 16);
+}
+
+float Random(inout uint seed)
+{
+    seed = Hash(seed + 0x9e3779b9u);
+    return float(seed >> 8) / 16777216.0;
+}
+
+bool IsAir(int3 c)
+{
+    bool air = false;
+    if (InGrid(c)) air = CellKind(_Cells[CellIndex(c)]) == CELL_AIR;
+    return air;
+}
+
+bool Passable(int3 c, int axis)
+{
+    bool open = false;
+    if (InGrid(c) && InGrid(c - Axis[axis])) open = (_Cells[CellIndex(c)] & (CLOSED_X << axis)) == 0u;
+    return open;
+}
+
+/// Speed between a cell's opposite faces, so nothing from the far side of a wall mixes in.
+float3 Velocity(float3 p)
+{
+    int3 c = int3(floor(p));
+    int3 last = GRID_SIZE - 1;
+    float3 low = _State[CellIndex(c)].xyz;
+    float3 high = float3(_State[CellIndex(min(c + Axis[0], last))].x,
+                         _State[CellIndex(min(c + Axis[1], last))].y,
+                         _State[CellIndex(min(c + Axis[2], last))].z);
+    return lerp(low, high, frac(p));
+}
+
+[numthreads(64, 1, 1)]
+void Advance(uint3 id : SV_DispatchThreadID)
+{
+    if (int(id.x) >= _TracerCount) return;
+    Tracer t = _TracersOut[id.x];
+    t.age += _DeltaTime;
+    if (t.age > t.life || !IsAir(int3(floor(t.position))))
+    {
+        uint seed = Hash(id.x * 7919u + uint(_Seed) * 104729u);
+        t.life = -1.0;
+        [loop] for (int i = 0; i < 8 && t.life < 0.0; i++)
+        {
+            float3 p = float3(Random(seed), Random(seed), Random(seed)) * float3(GRID_SIZE);
+            if (!IsAir(int3(floor(p)))) continue;
+            t.position = p;
+            t.age = 0.0;
+            t.life = 6.0 + 10.0 * Random(seed);
+        }
+    }
+    if (t.life > 0.0)
+    {
+        t.velocity = Velocity(t.position);
+        int3 cell = int3(floor(t.position));
+        float3 to = t.position + clamp(t.velocity * _DeltaTime / _CellSize, -0.99, 0.99);
+        float3 limited = to;
+        [loop] for (int axis = 0; axis < 3; axis++)
+        {
+            int step = int(floor(to[axis])) - cell[axis];
+            if (step == 0) continue;
+            bool up = step > 0;
+            if (Passable(up ? cell + Axis[axis] : cell, axis)) { cell += (up ? 1 : -1) * Axis[axis]; continue; }
+            float edge = float(cell[axis]) + (up ? 0.999 : 0.001);
+            limited = axis == 0 ? float3(edge, limited.yz) : axis == 1 ? float3(limited.x, edge, limited.z) : float3(limited.xy, edge);
+        }
+        t.position = limited;
+        t.temperature = _State[CellIndex(clamp(int3(floor(limited)), 0, GRID_SIZE - 1))].w;
+    }
+    _TracersOut[id.x] = t;
+}

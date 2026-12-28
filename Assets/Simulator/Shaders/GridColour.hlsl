@@ -10,20 +10,7 @@ float3 _GridOrigin;
 float _Mode;      // SliceMode: 0 rooms, 1 air speed, 2 temperature.
 float2 _Range;
 
-float3 SpeedColour(float t)
-{
-    // Dark blue through teal to yellow, readable without telling red from green.
-    float3 low = lerp(float3(0.10, 0.13, 0.32), float3(0.13, 0.50, 0.56), saturate(t * 2.0));
-    return lerp(low, float3(0.98, 0.91, 0.35), saturate(t * 2.0 - 1.0));
-}
-
-float3 TemperatureColour(float t)
-{
-    float3 cold = lerp(float3(0.13, 0.27, 0.62), float3(0.55, 0.76, 0.90), saturate(t * 4.0));
-    cold = lerp(cold, float3(0.96, 0.95, 0.90), saturate(t * 4.0 - 1.0));
-    float3 warm = lerp(cold, float3(0.96, 0.62, 0.38), saturate(t * 4.0 - 2.0));
-    return lerp(warm, float3(0.66, 0.09, 0.13), saturate(t * 4.0 - 3.0));
-}
+float4 _Stops[5];  // Colours at even distances along the scale, set from ColourScale.cs so the legend always matches.
 
 float3 Centre(int3 c)
 {
@@ -39,8 +26,9 @@ float Value(int3 c) { return _Mode > 1.5 ? _State[CellIndex(c)].w : length(Centr
 
 float3 ValueColour(float value)
 {
-    float t = saturate((value - _Range.x) / (_Range.y - _Range.x));
-    return _Mode > 1.5 ? TemperatureColour(t) : SpeedColour(t);
+    float t = saturate((value - _Range.x) / (_Range.y - _Range.x)) * 4.0;
+    int i = min(int(t), 3);
+    return lerp(_Stops[i].rgb, _Stops[i + 1].rgb, t - float(i));
 }
 
 /// Rooms get clearly different hues, so a leak between them shows.

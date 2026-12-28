@@ -3,6 +3,7 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.UIElements;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
@@ -41,8 +42,22 @@ namespace ThermalAirflow.EditorTools
                 AssetDatabase.LoadAssetAtPath<ComputeShader>($"Assets/Simulator/Shaders/{name}.compute");
             app.shaders = new SimulationShaders
             {
-                airflow = Compute("Airflow"), temperature = Compute("Temperature"), walls = Compute("Walls"), devices = Compute("Devices")
+                airflow = Compute("Airflow"), temperature = Compute("Temperature"), walls = Compute("Walls"), devices = Compute("Devices"), measure = Compute("Measure")
             };
+            if (!app.TryGetComponent(out FlowView flow)) flow = app.gameObject.AddComponent<FlowView>();
+            flow.arrowShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Simulator/Shaders/Arrows.shader");
+            flow.tracerShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Simulator/Shaders/Tracers.shader");
+            flow.tracerCompute = Compute("Tracers");
+            var panelSettings = LoadOrCreate("Assets/Simulator/UI/PanelSettings.asset", ScriptableObject.CreateInstance<PanelSettings>);
+            panelSettings.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>("Assets/Simulator/UI/Theme.tss");
+            panelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            panelSettings.referenceResolution = new Vector2Int(1440, 860);
+            panelSettings.match = 1;
+            EditorUtility.SetDirty(panelSettings);
+            if (!app.TryGetComponent(out UIDocument document)) document = app.gameObject.AddComponent<UIDocument>();
+            document.panelSettings = panelSettings;
+            if (!app.TryGetComponent(out SimulatorPanels panels)) panels = app.gameObject.AddComponent<SimulatorPanels>();
+            panels.style = AssetDatabase.LoadAssetAtPath<StyleSheet>("Assets/Simulator/UI/Simulator.uss");
             Camera camera = Camera.main;
             app.orbitCamera = camera.TryGetComponent(out OrbitCamera orbit) ? orbit : camera.gameObject.AddComponent<OrbitCamera>();
             Light(camera);
@@ -156,6 +171,14 @@ namespace ThermalAirflow.EditorTools
             view.hideDegrees = 1.5f;
             view.Draw();
             Shoot("Logs/preview-voxels-standing-out.png");
+            view.shape = GridShape.Slice;
+            view.mode = SliceMode.Speed;
+            view.direction = SliceDirection.AcrossX;
+            var flowView = app.GetComponent<FlowView>();
+            flowView.arrows = true;
+            view.Draw();
+            flowView.Draw();
+            Shoot("Logs/preview-flow.png");
             view.shape = GridShape.Hidden;
             camera.transform.SetPositionAndRotation(new Vector3(5.2f, 1.6f, 0.6f), Quaternion.Euler(3, -48, 0));
             Shoot("Logs/preview-inside.png");

@@ -47,8 +47,8 @@ Shader "ThermalAirflow/GridSlice"
                     return float4(ValueColour(Value(c)), 0.95);
 
                 // Grid lines, kept about one pixel wide.
-                float2 width = fwidth(p.xz) * 1.0;
-                float2 edge = min(frac(p.xz), 1.0 - frac(p.xz));
+                float3 width = fwidth(p);
+                float3 edge = min(frac(p), 1.0 - frac(p));
                 colour *= any(edge < width * 0.5) ? 0.75 : 1.0;
                 return float4(colour, 0.9);
             }

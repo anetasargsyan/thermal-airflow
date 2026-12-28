@@ -16,7 +16,8 @@ At startup the app checks compute shaders, structured buffers, 3D textures and G
 - `Assets/Simulator`: the simulator
   - `Parts`: wall, window, door and device models, textures and materials
   - `Runtime/Apartment`: the wall and opening library, and the room calculations
-  - `Runtime/Grid`: turns rooms into voxels and draws them, as a slice or all at once
+  - `Runtime/Grid`: turns rooms into voxels and draws them as slices or all at once, with arrows and tracers
+  - `Runtime/UI` and `UI`: the panels on screen and their style
   - `Runtime/Solver` and `Shaders`: airflow, temperature, walls and devices, all computed on the GPU
   - `Tests`: run them in Unity's Test Runner, in Edit Mode
 - `Assets/ThirdParty/FluidSim3D`: reference fluid shaders (MIT), for testing only
@@ -35,6 +36,13 @@ Not simulated: sunlight, humidity, heat radiated between surfaces, defrost cycle
 change the heat in a room but not its airflow. Floor and ceiling types are placeholders until they are known.
 
 Units are metres, seconds, °C and watts. Fan and AC flow is in m³/h.
+
+## Reading the results
+
+- **Slices** can be level or upright. Point at a slice to read its temperature and air speed.
+- **Tracers** move at the speed of the simulated air. **Arrows** show its direction on the slice.
+- **Sensors** record the temperature at a point. The graph shows every room's average and every sensor.
+- The speed buttons set the wanted pace. The panel shows the pace the GPU reaches.
 
 ## Changing the models
 

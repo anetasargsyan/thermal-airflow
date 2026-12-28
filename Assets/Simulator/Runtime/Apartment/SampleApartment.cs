@@ -74,6 +74,12 @@ namespace ThermalAirflow
                         name = "Radiator", position = new Vector3(0, 0.1f, 2.4f), size = new Vector3(0.1f, 0.6f, 1.2f),
                         watts = 1500, water = 70, thermostat = true, target = 22, sensor = new Vector3(3, 1.25f, 1.5f), response = 120
                     }
+                },
+                sensors =
+                {
+                    new Sensor { name = "Main room", position = new Vector3(3, 1.25f, 1.5f) },
+                    new Sensor { name = "Bedroom", position = new Vector3(7.9f, 1.25f, 4.6f) },
+                    new Sensor { name = "Small room", position = new Vector3(7.9f, 1.25f, 1.2f) }
                 }
             };
         }
