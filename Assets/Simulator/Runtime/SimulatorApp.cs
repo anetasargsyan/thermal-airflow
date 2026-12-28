@@ -26,6 +26,8 @@ namespace ThermalAirflow
         float paceStart;
         AppMode mode;
         bool finishing;
+        string remembered = "";
+        float nextRemember;
 
         public EditSession Session { get; private set; }
         public ScenarioStore Store { get; } = new();
@@ -47,6 +49,8 @@ namespace ThermalAirflow
         /// <summary>Raised when the apartment or its list of sensors changed.</summary>
         public event Action Loaded;
         public event Action ComparisonChanged;
+        /// <summary>Raised when an opened file changed the view, so the controls can follow.</summary>
+        public event Action ViewChanged;
 
         public AppMode Mode
         {
@@ -106,9 +110,14 @@ namespace ThermalAirflow
             }
         }
 
-        void Start() => Load(LastOpen() ?? SampleApartment.Create());
+        void Start()
+        {
+            ScenarioFile last = LastOpen();
+            Load(last?.apartment ?? SampleApartment.Create());
+            if (last != null) UseView(last.view);
+        }
 
-        Apartment LastOpen()
+        ScenarioFile LastOpen()
         {
             string json = Store.Current;
             if (json == "") return null;
@@ -116,7 +125,7 @@ namespace ThermalAirflow
             {
                 ScenarioFile file = ScenarioFile.Read(json);
                 cellSize = file.cellSize;
-                return file.apartment;
+                return file;
             }
             catch (LayoutException e)
             {
@@ -128,7 +137,36 @@ namespace ThermalAirflow
         /// <summary>Keeps the apartment for the next visit.</summary>
         void Remember()
         {
-            if (Application.isPlaying) Store.Current = ScenarioFile.Write(Session.Apartment, cellSize, false);
+            nextRemember = Time.unscaledTime + 2;
+            if (!Application.isPlaying) return;
+            string json = Write(false);
+            if (json == remembered) return;
+            Store.Current = remembered = json;
+        }
+
+        ViewSettings View => ViewSettings.From(GetComponent<GridSliceView>(), GetComponent<FlowView>(), orbitCamera, speed);
+
+        /// <summary>The open apartment with its devices, voxel size and view.</summary>
+        public ScenarioFile File => new() { apartment = Session.Apartment, cellSize = cellSize, view = View };
+        public string Write(bool readable) => JsonUtility.ToJson(File, readable);
+
+        /// <summary>Opens a saved apartment the way it was left. It can be undone.</summary>
+        public void Open(ScenarioFile file)
+        {
+            cellSize = file.cellSize;
+            Session.Replace(file.apartment);
+            if (file.view.known) UseView(file.view);
+            else FrameCamera();
+            ViewChanged?.Invoke();
+            Remember();
+        }
+
+        void UseView(ViewSettings view)
+        {
+            if (!view.known) return;
+            view.Apply(GetComponent<GridSliceView>(), GetComponent<FlowView>(), orbitCamera);
+            Speed = view.speed;
+            ViewChanged?.Invoke();
         }
 
         public void Load(Apartment source)
@@ -324,6 +362,8 @@ namespace ThermalAirflow
 
         void Update()
         {
+            // Sliders and the camera change all the time, so they are kept every few seconds instead of at once.
+            if (Session != null && Time.unscaledTime > nextRemember) Remember();
             WatchCase();
             if (simulation == null) return;
             SimulationRunner current = simulation;

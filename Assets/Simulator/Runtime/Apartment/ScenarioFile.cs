@@ -22,9 +22,10 @@ namespace ThermalAirflow
         /// <summary>Voxel size in metres that the scenario was made with.</summary>
         public float cellSize = 0.1f;
         public Apartment apartment = new();
+        public ViewSettings view = new();
 
-        public static string Write(Apartment apartment, float cellSize, bool readable = true) =>
-            JsonUtility.ToJson(new ScenarioFile { apartment = apartment, cellSize = cellSize }, readable);
+        public static string Write(Apartment apartment, float cellSize, bool readable = true, ViewSettings view = null) =>
+            JsonUtility.ToJson(new ScenarioFile { apartment = apartment, cellSize = cellSize, view = view ?? new ViewSettings() }, readable);
 
         public static Apartment Copy(Apartment apartment) => JsonUtility.FromJson<Apartment>(JsonUtility.ToJson(apartment));
 
@@ -49,6 +50,8 @@ namespace ThermalAirflow
                 throw new LayoutException("The file is damaged or is not JSON.");
             }
             if (!SimulatorApp.CellSizes.Any(s => Mathf.Approximately(s, file.cellSize))) file.cellSize = 0.1f;
+            file.view ??= new ViewSettings();
+            if (file.view.known) file.view.Correct();
             Validate(file.apartment);
             ApartmentEdit.Check(file.apartment);
             return file;

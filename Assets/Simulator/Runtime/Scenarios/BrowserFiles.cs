@@ -8,7 +8,7 @@ namespace ThermalAirflow
     /// <summary>Saves and opens scenario files on the user's computer. Nothing is uploaded.</summary>
     public static class BrowserFiles
     {
-        const int MostBytes = 4_000_000;
+        const int MostBytes = 20_000_000;
 
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] static extern void ThermalAirflowSaveFile(string name, string text);

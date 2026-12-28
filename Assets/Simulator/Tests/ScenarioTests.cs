@@ -103,5 +103,68 @@ namespace ThermalAirflow.Tests
             for (int i = 0; i < 1000 && !run.Runner.Stopped; i++) run.Runner.Update(0.01f);
             Assert.AreEqual(1.2345, run.Runner.Time, 1e-5);
         }
+
+        static ScenarioFile File(string name, float height = 1.3f)
+        {
+            var file = new ScenarioFile { apartment = SampleApartment.Create(), cellSize = 0.2f };
+            file.apartment.name = name;
+            file.view = new ViewSettings { known = true, shape = GridShape.All, mode = SliceMode.Speed, height = height, opacity = 0.5f, cubeSize = 0.4f, speed = 5, cameraDistance = 12, cameraPitch = 40 };
+            return file;
+        }
+
+        [Test]
+        public void AFileBringsBackTheViewAndEveryDeviceSetting()
+        {
+            ScenarioFile file = File("Mine");
+            file.apartment.airConditioners[0].mode = DeviceMode.Cool;
+            file.apartment.outdoorTemperature = 31;
+            string json = JsonUtility.ToJson(file);
+            ScenarioFile read = ScenarioFile.Read(json);
+            Assert.AreEqual(json, JsonUtility.ToJson(read));
+            Assert.AreEqual(GridShape.All, read.view.shape);
+            Assert.AreEqual(DeviceMode.Cool, read.apartment.airConditioners[0].mode);
+        }
+
+        [Test]
+        public void StrangeViewsAreCorrectedAndOldFilesHaveNone()
+        {
+            ScenarioFile file = File("Mine", float.PositiveInfinity);
+            (file.view.shape, file.view.speed, file.view.cameraDistance) = ((GridShape)99, -3, float.NaN);
+            file.view.Correct();
+            Assert.AreEqual((GridShape.Slice, 1f, 14f, 100f), (file.view.shape, file.view.speed, file.view.cameraDistance, file.view.height));
+            string old = System.Text.RegularExpressions.Regex.Replace(ScenarioFile.Write(SampleApartment.Create(), 0.1f, false), ",\"view\":\\{.*$", "}");
+            StringAssert.DoesNotContain("view", old);
+            Assert.IsFalse(ScenarioFile.Read(old).view.known);
+        }
+
+        [Test]
+        public void AProjectFileMovesEverythingToAnotherBrowser()
+        {
+            ScenarioStore here = new("ThermalAirflowTest" + Guid.NewGuid()), there = new("ThermalAirflowTest" + Guid.NewGuid());
+            try
+            {
+                foreach (string name in new[] { "Flat", "House" }) here.Save(name, JsonUtility.ToJson(File(name)));
+                here.Save("Broken", "{");
+                string json = ProjectFile.Write(File("Open now"), here, out var unreadable);
+                CollectionAssert.AreEqual(new[] { "Broken" }, unreadable);
+                Assert.IsTrue(ProjectFile.IsProject(json));
+                Assert.IsFalse(ProjectFile.IsProject(here.Read("Flat")));
+
+                there.Save("Flat", JsonUtility.ToJson(File("Flat", 0.5f)));
+                for (int i = 0; i < 2; i++)
+                {
+                    ProjectFile project = ProjectFile.Read(json);
+                    project.AddTo(there);
+                    Assert.AreEqual("Open now", project.current.apartment.name);
+                    CollectionAssert.AreEqual(new[] { "Flat", "Flat (2)", "House" }, there.Names, "Nothing is overwritten or added twice");
+                }
+                Assert.AreEqual(0.5f, ScenarioFile.Read(there.Read("Flat")).view.height);
+                Assert.Throws<LayoutException>(() => ProjectFile.Read(json.Replace("\"startTemperature\": 20", "\"startTemperature\": 900")));
+            }
+            finally
+            {
+                foreach (ScenarioStore store in new[] { here, there }) foreach (string name in store.Names) store.Delete(name);
+            }
+        }
     }
 }

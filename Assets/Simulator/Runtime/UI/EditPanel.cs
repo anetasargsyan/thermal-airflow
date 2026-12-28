@@ -101,12 +101,13 @@ namespace ThermalAirflow
             VisualElement files = left.Put(new VisualElement(), "group");
             files.Put(new Button(() =>
             {
-                store.Save(a.name, ScenarioFile.Write(a, app.cellSize, false));
+                store.Save(a.name, app.Write(false));
                 note = $"Saved '{a.name}' in this browser.";
                 Build();
             }) { text = "Save", focusable = false }, "choice");
-            files.Put(new Button(() => BrowserFiles.Save(a.name, ScenarioFile.Write(a, app.cellSize))) { text = "Export file", focusable = false }, "choice");
+            files.Put(new Button(() => BrowserFiles.Save(a.name, app.Write(true))) { text = "Export file", focusable = false }, "choice");
             files.Put(new Button(() => BrowserFiles.Open(Open)) { text = "Import file", focusable = false }, "choice");
+            left.Press("Export everything", ExportAll);
             IReadOnlyList<string> names = store.Names;
             var choices = new List<string> { "Choose...", "Sample apartment", "Empty room" };
             choices.AddRange(names);
@@ -128,14 +129,27 @@ namespace ThermalAirflow
             note = "";
         }
 
+        void ExportAll()
+        {
+            BrowserFiles.Save("Thermal airflow project", ProjectFile.Write(app.File, store, out List<string> unreadable));
+            note = $"Exported this apartment and {store.Names.Count - unreadable.Count} saved scenarios.";
+            if (unreadable.Count > 0) note += $" Left out because they are damaged: {string.Join(", ", unreadable)}.";
+            Build();
+        }
+
         void Open(string json)
         {
             try
             {
-                ScenarioFile file = ScenarioFile.Read(json);
-                app.cellSize = file.cellSize;
-                Session.Replace(file.apartment);
-                app.FrameCamera();
+                if (!ProjectFile.IsProject(json))
+                {
+                    app.Open(ScenarioFile.Read(json));
+                    return;
+                }
+                ProjectFile project = ProjectFile.Read(json);
+                project.AddTo(store);
+                note = $"Opened '{project.current.apartment.name}' and added {project.saved.Count} saved scenarios.";
+                app.Open(project.current);
             }
             catch (LayoutException e)
             {

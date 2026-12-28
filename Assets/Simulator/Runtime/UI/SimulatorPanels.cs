@@ -48,12 +48,14 @@ namespace ThermalAirflow
             devices = root.Put(new ScrollView(), "panel", "right");
             BuildBottom();
             app.Loaded += Rebuild;
+            app.ViewChanged += BuildSimulate;
             if (app.Apartment != null) Rebuild();
         }
 
         void OnDisable()
         {
             app.Loaded -= Rebuild;
+            app.ViewChanged -= BuildSimulate;
             edit?.Dispose();
             compare?.Dispose();
         }
@@ -73,7 +75,15 @@ namespace ThermalAirflow
         {
             leftPanel = root.Put(new VisualElement(), "panel", "left");
             leftPanel.Choice(new[] { "Simulate", "Edit", "Compare" }, 0, i => SetMode((AppMode)i));
-            VisualElement left = simulatePanel = leftPanel.Put(new VisualElement());
+            simulatePanel = leftPanel.Put(new VisualElement());
+            BuildSimulate();
+        }
+
+        /// <summary>Also runs when a file was opened, because it brings its own view.</summary>
+        void BuildSimulate()
+        {
+            VisualElement left = simulatePanel;
+            left.Clear();
             left.Choice(new[] { "Hide", "Slice", "All voxels" }, (int)view.shape, i => { view.shape = (GridShape)i; Arrange(); });
             left.Choice(new[] { "Rooms", "Speed", "Heat" }, (int)view.mode, i => { view.mode = (SliceMode)i; Arrange(); });
             legend = left.Put(new VisualElement(), "legend");
@@ -96,7 +106,7 @@ namespace ThermalAirflow
             left.Choice(new[] { "Fast 20 cm", "Normal 10 cm", "Fine 5 cm" }, Array.IndexOf(SimulatorApp.CellSizes, app.cellSize),
                 i => app.SetCellSize(SimulatorApp.CellSizes[i]));
             left.Text("Speed", "quiet");
-            left.Choice(new[] { "Pause", "1×", "2×", "5×", "20×" }, 1, i =>
+            left.Choice(new[] { "Pause", "1×", "2×", "5×", "20×" }, app.Running ? Mathf.Max(0, Array.IndexOf(Speeds, app.Speed)) + 1 : 0, i =>
             {
                 app.Running = i > 0;
                 if (i > 0) app.Speed = Speeds[i - 1];

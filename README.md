@@ -63,8 +63,12 @@ Units are metres, seconds, °C and watts. Fan and AC flow is in m³/h.
   and a selected side shows its pieces. Changes that don't fit are refused with a reason.
 - A wall that gets longer takes the opposite wall and the rooms behind it along. A wider window takes its width from the
   wall beside it.
-- **Save** keeps a scenario in this browser only. Clearing the site's data deletes it, so use **Export file** for backups.
-  Files are JSON with a version number (`ScenarioFile.cs`). Nothing is uploaded.
+- What you have open, including the view and the speed, is kept in the browser and comes back on the next visit. The air
+  itself starts again from the starting temperature.
+- **Save** keeps a named scenario in this browser only. Clearing the site's data deletes it, so export a file as a backup.
+  **Export everything** writes one file with the open apartment and every saved scenario. **Import file** opens both kinds
+  and never overwrites a saved scenario. Files are JSON with a version number (`ScenarioFile.cs`, `ProjectFile.cs`).
+  Nothing is uploaded.
 - **Compare** runs several cases for the same simulated time with the same voxels. The AC sizes use one rating for both
   heating and cooling, until the makers' figures are known.
 
