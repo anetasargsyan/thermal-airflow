@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Only this site may be contacted, so apartment data can't be sent anywhere else. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob: data:; img-src 'self' blob: data:; worker-src 'self' blob:; form-action 'none'; base-uri 'none'">
+  <link rel="icon" href="data:,">
+  <title>Apartment airflow and temperature</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #cbd2d8; color: #1c2730; font: 16px/1.5 system-ui, sans-serif; }
+    #app { display: block; width: 100%; height: 100%; outline: none; }
+    #message { position: fixed; inset: 0; display: grid; place-content: center; justify-items: start; gap: 12px; padding: 24px; background: #cbd2d8; }
+    #message[hidden] { display: none; }
+    #message > * { max-width: 34rem; margin: 0; }
+    h1 { font-size: 1.4rem; }
+    progress { width: min(20rem, 80vw); accent-color: #20518f; }
+    button { font: inherit; padding: 6px 16px; border: 0; border-radius: 6px; background: #20518f; color: #fff; cursor: pointer; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="app" tabindex="-1"></canvas>
+  <main id="message" role="status">
+    <h1 id="title">Loading the simulator</h1>
+    <p id="text">Everything runs on this computer. Nothing is uploaded.</p>
+    <progress id="progress" max="1" value="0" aria-label="Loading"></progress>
+    <button id="reload" hidden>Reload</button>
+  </main>
+  <script>
+    const part = id => document.getElementById(id);
+    let stopped = false;
+
+    function stop(title, text, canReload) {
+      if (stopped) return;
+      stopped = true;
+      part("title").textContent = title;
+      part("text").textContent = text;
+      part("progress").hidden = true;
+      part("reload").hidden = !canReload;
+      part("message").setAttribute("role", "alert");
+      part("message").hidden = false;
+      if (canReload) part("reload").focus();
+    }
+    part("reload").onclick = () => location.reload();
+
+    // Unity doesn't report a lost graphics device, so the page watches for it.
+    function watchDevice() {
+      const request = GPUAdapter.prototype.requestDevice;
+      GPUAdapter.prototype.requestDevice = async function (...options) {
+        const device = await request.apply(this, options);
+        device.lost.then(info => {
+          if (leaving) return;
+          console.warn("Graphics device lost:", info.reason, info.message);
+          stop("The graphics card stopped responding", "The simulation can't continue. The apartment is saved in this browser. " +
+            "Reload to open it again. If this keeps happening, choose larger voxels.", true);
+        });
+        return device;
+      };
+    }
+    let leaving = false;
+    addEventListener("pagehide", () => leaving = true);
+    // A page brought back from the browser's memory has lost its device.
+    addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
+
+    async function start() {
+      const browsers = "Use a current version of Chrome or Edge on a Windows or Mac computer, with graphics acceleration turned on.";
+      if (!isSecureContext) return stop("This address isn't secure", "Browsers only allow the simulator's graphics features over HTTPS or on this computer.");
+      if (!navigator.gpu) return stop("This browser can't run the simulator", "It doesn't support WebGPU, which the simulation needs. " + browsers);
+      const adapter = await navigator.gpu.requestAdapter().catch(() => null);
+      if (!adapter) return stop("No suitable graphics card found", "The browser supports WebGPU but can't use this computer's graphics card. " + browsers);
+      watchDevice();
+
+      const script = document.createElement("script");
+      script.src = "Build/548a5744d3782ae506e8bec77da84616.loader.js";
+      const failed = "Part of the simulator couldn't be loaded. Check the connection, then reload.";
+      script.onerror = () => stop("Loading failed", failed, true);
+      script.onload = () => createUnityInstance(part("app"), {
+        dataUrl: "Build/a13906a2a1a331b27b68a2602fd6ab0a.data.unityweb",
+        frameworkUrl: "Build/6ce0c7c3280ac5fdb0a8fe11d474e174.framework.js.unityweb",
+        codeUrl: "Build/753261332be5b570189dd542548b2630.wasm.unityweb",
+        companyName: "DefaultCompany",
+        productName: "thermal-airflow",
+        productVersion: "1.0",
+        // Without this Unity opens an alert box with technical details. A lost graphics device also ends up here, so
+        // give its own message time to appear first.
+        errorHandler: message => {
+          console.error(message);
+          setTimeout(() => stop("The simulator stopped because of an error", "The apartment is saved in this browser. Reload to open it again.", true), 500);
+          return true;
+        },
+        showBanner: (text, type) => (type === "error" ? console.error : console.warn)(text)
+      }, value => part("progress").value = value)
+        .then(() => { if (!stopped) part("message").hidden = true; })
+        .catch(error => { console.error(error); stop("The simulator couldn't start", failed, true); });
+      document.body.append(script);
+    }
+    start();
+  </script>
+</body>
+</html>
