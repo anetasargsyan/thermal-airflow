@@ -14,4 +14,13 @@ At startup the app checks compute shaders, structured buffers, 3D textures and G
 ## Layout
 
 - `Assets/Simulator`: the simulator
+  - `Parts`: wall, window, door and device models, textures and materials
+  - `Runtime/Apartment`: the wall and opening library, and the room calculations
+  - `Tests`: run them in Unity's Test Runner, in Edit Mode
 - `Assets/ThirdParty/FluidSim3D`: reference fluid shaders (MIT), for testing only
+
+## Changing the models
+
+Replace the FBX or texture files in `Assets/Simulator/Parts`, then choose **Thermal Airflow > Rebuild Parts Catalog**.
+Model file names are the library ids that saved apartments use, so keep them. **Thermal Airflow > Render Preview** writes
+pictures to `Logs/preview.png` and `Logs/preview-inside.png` without a Web build.

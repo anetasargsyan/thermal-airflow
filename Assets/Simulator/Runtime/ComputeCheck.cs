@@ -196,6 +196,8 @@ namespace ThermalAirflow
 
         void OnGUI()
         {
+            // Success only goes to the browser console. A failure has to be visible, because nothing will simulate.
+            if (!Finished || Passed) return;
             float scale = Mathf.Max(1f, Screen.height / 720f);
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
             GUI.Box(new Rect(12, 12, 560, 150), GUIContent.none);

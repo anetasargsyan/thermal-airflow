@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9bdd8c69b42fe4ca68c417c2a1da8c95, type: 3}
+  m_Name: PartsCatalog
+  m_EditorClassIdentifier: ThermalAirflow::ThermalAirflow.PartsCatalog
+  parts:
+  - id: Device_AC_Indoor
+    model: {fileID: 919132149155446097, guid: bda2b896c3cdf41cbafa63931eaf8391, type: 3}
+  - id: Device_Panel_Radiator
+    model: {fileID: 919132149155446097, guid: 752375e2d59704f79bb6f12966e98e4d, type: 3}
+  - id: Device_Standing_Fan
+    model: {fileID: 919132149155446097, guid: 9031930af6cd24a94aa133cbad042b23, type: 3}
+  - id: Door_Balcony_PVC
+    model: {fileID: 919132149155446097, guid: 19afac0d3639f48a4b81b227052f005a, type: 3}
+  - id: Door_Entrance_Solid
+    model: {fileID: 919132149155446097, guid: 09395739210264e14bf408b45f95846b, type: 3}
+  - id: Door_Interior_White
+    model: {fileID: 919132149155446097, guid: b5e75c46473e646adb0dbb1ef4d9440a, type: 3}
+  - id: Wall_Brick
+    model: {fileID: 919132149155446097, guid: 68852f3a6e9db46569944d837847c80a, type: 3}
+  - id: Wall_Drywall
+    model: {fileID: 919132149155446097, guid: 4896bb388932e44129770befcb193972, type: 3}
+  - id: Window_Euro_PVC_One_Sash
+    model: {fileID: 919132149155446097, guid: 362b53b9290854ca39b33b27593c6e09, type: 3}
+  - id: Window_Euro_PVC_Triple
+    model: {fileID: 919132149155446097, guid: 215c3e427424345df9b8b6e70eab3477, type: 3}
+  - id: Window_Euro_PVC_Two_Sash
+    model: {fileID: 919132149155446097, guid: 08d893653e19049cfbc806618516a8f6, type: 3}
+  - id: Window_Wood_Newer
+    model: {fileID: 919132149155446097, guid: 4e7e7ac8b15dc44cdb520e56b11c9d94, type: 3}
+  - id: Window_Wood_Old
+    model: {fileID: 919132149155446097, guid: 34f60525d7cf240ec933093b3619a6a9, type: 3}
+  brick: {fileID: 2100000, guid: de31463b469dd4a758fd8928f6f7ef29, type: 2}
+  drywall: {fileID: 2100000, guid: 3c057de1926e04479942ae375fe0f0f4, type: 2}
+  floor: {fileID: 2100000, guid: 8d15a895b748c428888028d9f96cbeed, type: 2}
+  ceiling: {fileID: 2100000, guid: 32eeed3c0fe70429d9da4f72a8113e24, type: 2}

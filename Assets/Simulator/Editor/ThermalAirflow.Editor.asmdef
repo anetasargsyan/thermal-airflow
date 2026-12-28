@@ -3,7 +3,9 @@
     "rootNamespace": "ThermalAirflow.EditorTools",
     "references": [
         "ThermalAirflow",
-        "ThermalAirflow.ReferenceTest"
+        "ThermalAirflow.ReferenceTest",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Core.Runtime"
     ],
     "includePlatforms": [
         "Editor"

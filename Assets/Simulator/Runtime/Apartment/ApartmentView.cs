@@ -1,0 +1,131 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace ThermalAirflow
+{
+    /// <summary>Builds the visible apartment: one parent object per room, with its sides and pieces below it.</summary>
+    public sealed class ApartmentView : MonoBehaviour
+    {
+        const float SwingAngle = 90f, TiltGap = 0.1f;
+
+        public PartsCatalog catalog;
+        readonly List<Mesh> meshes = new();
+        readonly List<GameObject> ceilings = new();
+
+        public IReadOnlyList<LayoutRoom> Layout { get; private set; }
+
+        /// <summary>Throws a <see cref="LayoutException"/> before changing anything if the apartment doesn't fit together.</summary>
+        public void Show(Apartment apartment, bool showCeilings = false)
+        {
+            List<LayoutRoom> layout = ApartmentLayout.Build(apartment);
+            Clear();
+            Layout = layout;
+            foreach (LayoutRoom room in layout) BuildRoom(room);
+            ShowCeilings(showCeilings);
+        }
+
+        public void ShowCeilings(bool visible)
+        {
+            foreach (GameObject ceiling in ceilings) ceiling.SetActive(visible);
+        }
+
+        void Clear()
+        {
+            for (int i = transform.childCount - 1; i >= 0; i--) Remove(transform.GetChild(i).gameObject);
+            foreach (Mesh mesh in meshes) Remove(mesh);
+            meshes.Clear();
+            ceilings.Clear();
+        }
+
+        void OnDestroy() => Clear();
+
+        static void Remove(Object target)
+        {
+            if (Application.isPlaying) Destroy(target);
+            else DestroyImmediate(target);
+        }
+
+        void BuildRoom(LayoutRoom room)
+        {
+            Transform parent = Child(room.Source.name, transform);
+            var outline = room.Sides.Select(s => s.Start).ToList();
+            MeshObject("Floor", parent, ApartmentMeshes.Slab(outline, 0, true), catalog.floor);
+            ceilings.Add(MeshObject("Ceiling", parent,
+                ApartmentMeshes.Slab(outline, room.Source.ceilingHeight, false), catalog.ceiling));
+
+            for (int i = 0; i < room.Sides.Count; i++)
+            {
+                LayoutSide side = room.Sides[i];
+                if (side.Source.ownedByOtherRoom) continue;
+                Transform holder = Child($"Side {i + 1}, {side.Length:F2} m", parent);
+                holder.localPosition = new Vector3(side.Start.x, 0, side.Start.y);
+                holder.localRotation = Quaternion.LookRotation(new Vector3(side.Outward.x, 0, side.Outward.y), Vector3.up);
+                foreach (LayoutPiece piece in side.Pieces) BuildPiece(piece, holder);
+
+                // Walls grow outward, so every normal corner leaves a square gap to fill.
+                LayoutSide next = room.Sides[(i + 1) % room.Sides.Count];
+                if (side.Source.endsAtInnerCorner || next.Source.ownedByOtherRoom) continue;
+                WallType wall = side.Pieces[^1].Wall;
+                MeshObject("Corner", holder, ApartmentMeshes.WallBox(side.Length, 0, next.Pieces[0].Wall.Thickness,
+                    room.Source.ceilingHeight, wall.Thickness), catalog.For(wall.Look));
+            }
+        }
+
+        void BuildPiece(LayoutPiece piece, Transform holder)
+        {
+            if (piece.Role != PieceRole.Opening)
+            {
+                MeshObject($"{piece.Role} {piece.Wall.Id}", holder, ApartmentMeshes.WallBox(piece.Along, piece.Bottom,
+                    piece.Width, piece.Height, piece.Wall.Thickness), catalog.For(piece.Wall.Look));
+                return;
+            }
+
+            if (piece.Bottom < ApartmentLayout.Tolerance)
+                MeshObject("Threshold", holder, ApartmentMeshes.WallBox(piece.Along, -0.02f, piece.Width, 0.02f,
+                    piece.Wall.Thickness), catalog.floor);
+
+            // The imported root carries its own axis rotation, so position and size go on a parent.
+            Transform frame = Child(piece.Opening.Name, holder);
+            GameObject model = Instantiate(catalog.Model(piece.Opening.Id), frame, false);
+            const float nominalDepth = 0.1f;
+            frame.localPosition = new Vector3(piece.Along, piece.Bottom, (piece.Wall.Thickness - nominalDepth) / 2);
+            Pose(model.transform, frame, piece);
+            frame.localScale = new Vector3(piece.Width / piece.Opening.Width, piece.Height / piece.Opening.Height, 1);
+        }
+
+        static void Pose(Transform model, Transform frame, LayoutPiece piece)
+        {
+            OpeningState state = piece.Source.state;
+            if (state == OpeningState.Closed) return;
+            foreach (Transform pivot in model.GetComponentsInChildren<Transform>())
+            {
+                if (state == OpeningState.Open && pivot.name.EndsWith("_Swing"))
+                {
+                    float direction = pivot.name.Contains("_Sash_R_") ? -1 : 1;
+                    pivot.RotateAround(pivot.position, frame.up, direction * SwingAngle);
+                }
+                else if (state == OpeningState.Tilted && pivot.name.EndsWith("_Tilt"))
+                {
+                    pivot.RotateAround(pivot.position, frame.right, -Mathf.Asin(TiltGap / piece.Opening.Height) * Mathf.Rad2Deg);
+                }
+            }
+        }
+
+        static Transform Child(string name, Transform parent)
+        {
+            var child = new GameObject(name).transform;
+            child.SetParent(parent, false);
+            return child;
+        }
+
+        GameObject MeshObject(string name, Transform parent, Mesh mesh, Material material)
+        {
+            meshes.Add(mesh);
+            GameObject go = Child(name, parent).gameObject;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = material;
+            return go;
+        }
+    }
+}

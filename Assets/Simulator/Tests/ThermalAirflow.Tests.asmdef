@@ -1,0 +1,10 @@
+{
+    "name": "ThermalAirflow.Tests",
+    "rootNamespace": "ThermalAirflow.Tests",
+    "references": ["ThermalAirflow", "ThermalAirflow.Editor", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "includePlatforms": ["Editor"],
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}
