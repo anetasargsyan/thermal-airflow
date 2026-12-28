@@ -11,10 +11,13 @@ namespace ThermalAirflow
         static readonly float[] CellSizes = { 0.2f, 0.1f, 0.05f };
 
         public OrbitCamera orbitCamera;
+        public ComputeShader airflow;
         [Tooltip("Cell size in metres")] public float cellSize = 0.1f;
 
+        static readonly Rect Panel = new(12, 12, 250, 215);
+
         Apartment apartment;
-        GridBuffers buffers;
+        SimulationRunner simulation;
         string problem;
 
         void Start() => Load(SampleApartment.Create());
@@ -37,15 +40,15 @@ namespace ThermalAirflow
         {
             var slice = GetComponent<GridSliceView>();
             slice.Show(null);
-            buffers?.Dispose();
-            buffers = null;
+            simulation?.Dispose();
+            simulation = null;
             problem = null;
             try
             {
                 float started = Time.realtimeSinceStartup;
                 var grid = new VoxelGrid(GetComponent<ApartmentView>().Layout, apartment.furniture, cellSize);
-                buffers = new GridBuffers(grid, 20f);
-                slice.Show(buffers);
+                simulation = new SimulationRunner(airflow, grid, apartment, 20f);
+                slice.Show(simulation.Buffers);
                 Debug.Log($"[Simulator] Grid {grid.Size.x} × {grid.Size.y} × {grid.Size.z} at {cellSize * 100:F0} cm, " +
                           $"{grid.AirCells} air cells, {grid.Faces.Count} surface faces, " +
                           $"{(long)grid.Count * GridBuffers.BytesPerCell / 1e6:F1} MB, {(Time.realtimeSinceStartup - started) * 1000:F0} ms");
@@ -56,13 +59,22 @@ namespace ThermalAirflow
             }
         }
 
-        void OnDestroy() => buffers?.Dispose();
+        /// <summary>Runs ahead without waiting for frames, for previews in the Editor.</summary>
+        public void Simulate(float seconds)
+        {
+            double end = simulation.Time + seconds;
+            while (simulation.Time < end && !simulation.Failed) simulation.Advance();
+        }
+
+        void Update() => simulation?.Update(Time.unscaledDeltaTime);
+
+        void OnDestroy() => simulation?.Dispose();
 
         void OnGUI()
         {
             float scale = Mathf.Max(1f, Screen.height / 720f);
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-            GUILayout.BeginArea(new Rect(12, 12, 230, 130), GUI.skin.box);
+            GUILayout.BeginArea(Panel, GUI.skin.box);
             var slice = GetComponent<GridSliceView>();
             slice.enabled = GUILayout.Toggle(slice.enabled, " Show simulation grid");
             GUILayout.Label($"Slice height {slice.height:F2} m");
@@ -78,9 +90,18 @@ namespace ThermalAirflow
                 }
             }
             GUILayout.EndHorizontal();
+            slice.showSpeed = GUILayout.Toggle(slice.showSpeed, $" Colour by air speed, 0 to {slice.fastest:F0} m/s");
+            if (simulation != null)
+            {
+                simulation.Running = GUILayout.Toggle(simulation.Running, " Run");
+                FieldStats stats = simulation.Stats;
+                GUILayout.Label($"Time {simulation.Time:F0} s, step {simulation.LastStep * 1000:F0} ms, {1 / Time.smoothDeltaTime:F0} fps\n" +
+                                $"Fastest air {stats.MaxSpeed:F2} m/s\nVolume error {stats.RmsDivergence:E1} 1/s");
+                if (simulation.Failed) GUILayout.Label("The simulation became unstable and stopped.");
+            }
             if (problem != null) GUILayout.Label(problem);
             GUILayout.EndArea();
-            bool overPanel = new Rect(12, 12, 230, 130).Contains(Event.current.mousePosition);
+            bool overPanel = Panel.Contains(Event.current.mousePosition);
             if (Event.current.type == EventType.Repaint) orbitCamera.pointerOverPanel = overPanel;
         }
     }

@@ -38,6 +38,7 @@ namespace ThermalAirflow
         // Layout of a packed cell, shared with Grid.hlsl.
         const int ZoneShift = 2;
         const uint ClosedX = 1u << 10, ClosedY = 1u << 11, ClosedZ = 1u << 12;
+        const uint FixedX = 1u << 13, NearOpening = 1u << 16;
         public const int OutsideZone = 255;
 
         public readonly float CellSize;
@@ -94,6 +95,7 @@ namespace ThermalAirflow
             Classify();
             if (furniture != null) foreach (Furniture item in furniture) Fill(item);
             CloseFaces();
+            MarkOpenings();
             CollectFaces();
         }
 
@@ -242,6 +244,40 @@ namespace ThermalAirflow
                 if (IsClosed(index, x, y, z, 2)) Cells[index] |= ClosedZ;
             }
         }
+
+        /// <summary>
+        /// Marks cells within one step of a face where two rooms' air meets. The solver may mix speeds from different
+        /// rooms only there, so nothing leaks through a wall that is thinner than a cell.
+        /// </summary>
+        void MarkOpenings()
+        {
+            var meeting = new List<Vector3Int>();
+            for (int z = 0; z < Size.z; z++)
+            for (int y = 0; y < Size.y; y++)
+            for (int x = 0; x < Size.x; x++)
+            {
+                int index = Index(x, y, z);
+                if (Kind(index) != CellKind.Air) continue;
+                for (int direction = 0; direction < 6; direction++)
+                {
+                    if (!IsOpen(x, y, z, direction)) continue;
+                    var n = new Vector3Int(x, y, z);
+                    n[direction >> 1] += (direction & 1) == 0 ? -1 : 1;
+                    if (Zone(Index(n.x, n.y, n.z)) == Zone(index)) continue;
+                    meeting.Add(new Vector3Int(x, y, z));
+                    meeting.Add(n);
+                }
+            }
+            foreach (Vector3Int c in meeting)
+                for (int i = 0; i < 27; i++)
+                {
+                    Vector3Int n = c + new Vector3Int(i % 3 - 1, i / 3 % 3 - 1, i / 9 - 1);
+                    if (Contains(n)) Cells[Index(n.x, n.y, n.z)] |= NearOpening;
+                }
+        }
+
+        /// <summary>Hands the lower face of a cell to a device: it is no longer closed, and pressure doesn't move it.</summary>
+        public static uint WithFixedFace(uint cell, int axis) => cell & ~(ClosedX << axis) | FixedX << axis;
 
         bool IsClosed(int index, int x, int y, int z, int axis)
         {

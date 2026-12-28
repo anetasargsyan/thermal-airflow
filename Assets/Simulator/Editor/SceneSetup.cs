@@ -36,6 +36,7 @@ namespace ThermalAirflow.EditorTools
             app.GetComponent<ApartmentView>().catalog = catalog;
             if (!app.TryGetComponent(out GridSliceView slice)) slice = app.gameObject.AddComponent<GridSliceView>();
             slice.shader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Simulator/Shaders/GridSlice.shader");
+            app.airflow = AssetDatabase.LoadAssetAtPath<ComputeShader>("Assets/Simulator/Shaders/Airflow.compute");
             Camera camera = Camera.main;
             app.orbitCamera = camera.TryGetComponent(out OrbitCamera orbit) ? orbit : camera.gameObject.AddComponent<OrbitCamera>();
             Light(camera);
@@ -134,6 +135,7 @@ namespace ThermalAirflow.EditorTools
                 File.WriteAllBytes(file, image.EncodeToPNG());
             }
             Shoot("Logs/preview.png");
+            app.Simulate(20);
             app.GetComponent<GridSliceView>().Draw();
             Shoot("Logs/preview-grid.png");
             camera.transform.SetPositionAndRotation(new Vector3(4.6f, 1.6f, 0.8f), Quaternion.Euler(3, -28, 0));

@@ -8,6 +8,8 @@
 #define CLOSED_X (1u << 10)
 #define CLOSED_Y (1u << 11)
 #define CLOSED_Z (1u << 12)
+#define FIXED_X (1u << 13)
+#define NEAR_OPENING (1u << 16)
 
 // A float vector, because materials can't hold an int3. Exact for any grid a GPU can store.
 float4 _GridSize;

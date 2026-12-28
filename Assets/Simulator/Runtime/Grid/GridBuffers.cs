@@ -10,15 +10,17 @@ namespace ThermalAirflow
     public sealed class GridBuffers : IDisposable
     {
         const int StateStride = 16;
-        public const int BytesPerCell = 4 + 2 * StateStride + 3 * 4;
+        public const int BytesPerCell = 4 + 3 * StateStride + 3 * 4;
 
         public readonly VoxelGrid Grid;
         public readonly ComputeBuffer Cells;
         public readonly ComputeBuffer Divergence;
         public ComputeBuffer State { get; private set; }
         public ComputeBuffer StateNext { get; private set; }
-        public ComputeBuffer Pressure { get; private set; }
-        public ComputeBuffer PressureNext { get; private set; }
+        public ComputeBuffer Scratch { get; private set; }
+        public readonly ComputeBuffer Pressure;
+        /// <summary>m²/s, including turbulence the grid can't resolve.</summary>
+        public readonly ComputeBuffer Viscosity;
 
         /// <summary>Explains why a grid is too large for this device, or returns null if it fits.</summary>
         public static string Problem(long cells)
@@ -39,8 +41,9 @@ namespace ThermalAirflow
             Divergence = new ComputeBuffer(grid.Count, 4);
             State = new ComputeBuffer(grid.Count, StateStride);
             StateNext = new ComputeBuffer(grid.Count, StateStride);
+            Scratch = new ComputeBuffer(grid.Count, StateStride);
             Pressure = new ComputeBuffer(grid.Count, 4);
-            PressureNext = new ComputeBuffer(grid.Count, 4);
+            Viscosity = new ComputeBuffer(grid.Count, 4);
             Reset(temperature);
         }
 
@@ -50,14 +53,13 @@ namespace ThermalAirflow
             Array.Fill(state, new Vector4(0, 0, 0, temperature));
             State.SetData(state);
             StateNext.SetData(state);
+            Scratch.SetData(state);
             var zero = new float[Grid.Count];
             Pressure.SetData(zero);
-            PressureNext.SetData(zero);
             Divergence.SetData(zero);
         }
 
         public void SwapState() => (State, StateNext) = (StateNext, State);
-        public void SwapPressure() => (Pressure, PressureNext) = (PressureNext, Pressure);
 
         public void Dispose()
         {
@@ -65,8 +67,9 @@ namespace ThermalAirflow
             Divergence.Release();
             State.Release();
             StateNext.Release();
+            Scratch.Release();
             Pressure.Release();
-            PressureNext.Release();
+            Viscosity.Release();
         }
     }
 }

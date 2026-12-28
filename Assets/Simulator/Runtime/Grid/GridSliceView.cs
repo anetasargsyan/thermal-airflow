@@ -10,6 +10,10 @@ namespace ThermalAirflow
         /// <summary>Height of the slice above the floor in metres.</summary>
         public float height = 1.1f;
 
+        public bool showSpeed = true;
+        /// <summary>Speed in m/s at the top of the colour scale.</summary>
+        public float fastest = 1f;
+
         Material material;
         Mesh quad;
         GridBuffers buffers;
@@ -34,6 +38,9 @@ namespace ThermalAirflow
             if (buffers == null) return;
             VoxelGrid grid = buffers.Grid;
             material.SetBuffer("_Cells", buffers.Cells);
+            material.SetBuffer("_State", buffers.State);
+            material.SetFloat("_Mode", showSpeed ? 1 : 0);
+            material.SetVector("_Range", new Vector4(0, fastest));
             material.SetVector("_GridOrigin", grid.Origin);
             material.SetFloat("_CellSize", grid.CellSize);
             material.SetVector("_GridSize", new Vector4(grid.Size.x, grid.Size.y, grid.Size.z));

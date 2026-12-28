@@ -94,5 +94,6 @@ namespace ThermalAirflow
         public string name = "Apartment";
         public List<Room> rooms = new();
         public List<Furniture> furniture = new();
+        public List<Fan> fans = new();
     }
 }

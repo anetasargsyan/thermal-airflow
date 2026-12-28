@@ -17,7 +17,26 @@ Shader "ThermalAirflow/GridSlice"
             #include "Grid.hlsl"
 
             StructuredBuffer<uint> _Cells;
+            StructuredBuffer<float4> _State;
             float3 _GridOrigin;
+            float _Mode;      // 0 shows rooms, 1 air speed.
+            float2 _Range;
+
+            float3 SpeedColour(float t)
+            {
+                // Dark blue through teal to yellow, readable without telling red from green.
+                float3 low = lerp(float3(0.10, 0.13, 0.32), float3(0.13, 0.50, 0.56), saturate(t * 2.0));
+                return lerp(low, float3(0.98, 0.91, 0.35), saturate(t * 2.0 - 1.0));
+            }
+
+            float3 Centre(int3 c)
+            {
+                float3 low = _State[CellIndex(c)].xyz;
+                int3 last = GRID_SIZE - 1;
+                return 0.5 * (low + float3(_State[CellIndex(min(c + int3(1, 0, 0), last))].x,
+                                           _State[CellIndex(min(c + int3(0, 1, 0), last))].y,
+                                           _State[CellIndex(min(c + int3(0, 0, 1), last))].z));
+            }
 
             struct Varyings
             {
@@ -49,6 +68,9 @@ Shader "ThermalAirflow/GridSlice"
                     float hue = frac(0.55 + 0.381966 * CellZone(cell));
                     colour = lerp(1.0, saturate(abs(frac(hue + float3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0), 0.45);
                 }
+
+                if (kind == CELL_AIR && _Mode > 0.5)
+                    return float4(SpeedColour((length(Centre(c)) - _Range.x) / (_Range.y - _Range.x)), 0.95);
 
                 // Grid lines, kept about one pixel wide.
                 float2 width = fwidth(p.xz) * 1.0;

@@ -100,7 +100,8 @@ namespace ThermalAirflow.Tests
         public void SurfaceAreasMatchTheDrawing()
         {
             Apartment apartment = SampleApartment.Create();
-            apartment.furniture.Clear(); // Furniture hides the wall behind it.
+            apartment.furniture.Clear(); // Furniture hides the wall behind it, and an open door has no surface.
+            apartment.rooms[0].sides[2].pieces[1].state = OpeningState.Closed;
             VoxelGrid grid = Build(apartment, 0.05f);
             foreach (Surface surface in grid.Surfaces)
                 Assert.AreEqual(surface.Area, surface.GridArea, 0.05f * Mathf.Sqrt(surface.Area) * 2.5f + (surface.IsFloor ? 1.5f : 0.05f),

@@ -28,6 +28,15 @@ namespace ThermalAirflow
                     ApartmentMeshes.WallBox(0, 0, item.size.x, item.size.y, item.size.z), catalog.floor);
                 box.transform.localPosition = item.position;
             }
+            foreach (Fan fan in apartment.fans)
+            {
+                // The model stands on the floor at its own origin and blows towards -z, its room side.
+                Transform holder = Child(fan.name, transform);
+                Instantiate(catalog.Model("Device_Standing_Fan"), holder, false);
+                holder.localPosition = new Vector3(fan.position.x, 0, fan.position.z);
+                Vector3 flat = new(fan.direction.x, 0, fan.direction.z);
+                if (flat.sqrMagnitude > 0) holder.localRotation = Quaternion.LookRotation(-flat, Vector3.up);
+            }
             ShowCeilings(showCeilings);
         }
 

@@ -1,0 +1,396 @@
+// Incompressible airflow on a staggered grid: each cell stores the speed through its lower x, y and z faces,
+// in m/s. Closed faces always carry zero, so no air can cross a wall whatever the pressure solver does.
+#pragma kernel AdvectForward
+#pragma kernel AdvectCorrect
+#pragma kernel ComputeViscosity
+#pragma kernel ApplyFriction
+#pragma kernel ApplyFixedFaces
+#pragma kernel ComputeDivergence
+#pragma kernel SolvePressure
+#pragma kernel Project
+#pragma kernel ReduceFields
+#pragma kernel ReduceStats
+
+#include "Grid.hlsl"
+
+StructuredBuffer<uint> _Cells;
+StructuredBuffer<float4> _State;
+StructuredBuffer<float4> _Forward;
+RWStructuredBuffer<float4> _StateOut;
+RWStructuredBuffer<float> _Pressure;
+StructuredBuffer<float> _PressureIn;
+RWStructuredBuffer<float> _DivergenceOut;
+StructuredBuffer<float> _Divergence;
+
+float _DeltaTime;
+float _Relaxation;
+int _Colour;
+
+static const int3 Axis[3] = { int3(1, 0, 0), int3(0, 1, 0), int3(0, 0, 1) };
+
+// The shader compiler can't write to a vector component chosen at run time.
+float3 With(float3 v, int axis, float value) { return axis == 0 ? float3(value, v.yz) : axis == 1 ? float3(v.x, value, v.z) : float3(v.xy, value); }
+
+uint Cell(int3 c) { return _Cells[CellIndex(c)]; }
+
+/// Air moves freely through this cell's lower face, so pressure acts on it.
+bool FaceOpen(int3 c, int axis)
+{
+    if (!InGrid(c) || !InGrid(c - Axis[axis])) return false;
+    return (Cell(c) & ((CLOSED_X | FIXED_X) << axis)) == 0u;
+}
+
+/// Air can cross this face, either freely or at a speed a device sets.
+bool FacePassable(int3 c, int axis)
+{
+    if (!InGrid(c) || !InGrid(c - Axis[axis])) return false;
+    return (Cell(c) & (CLOSED_X << axis)) == 0u;
+}
+
+bool TouchesAir(int3 c, int axis)
+{
+    return CellKind(Cell(c)) == CELL_AIR || CellKind(Cell(c - Axis[axis])) == CELL_AIR;
+}
+
+/// One velocity component at a face. Air on the other side of a wall thinner than a cell doesn't count.
+float FaceValue(StructuredBuffer<float4> source, int3 c, int axis, uint home)
+{
+    c = clamp(c, 0, GRID_SIZE - 1);
+    uint cell = Cell(c);
+    if (CellZone(cell) != CellZone(home) && ((cell | home) & NEAR_OPENING) == 0u) return 0.0;
+    return source[CellIndex(c)][axis];
+}
+
+/// Trilinear value of one component at a position in cells, with the range of the eight values it came from.
+float SampleComponent(StructuredBuffer<float4> source, float3 p, int axis, uint home, out float lowest, out float highest)
+{
+    float3 q = p - 0.5 + 0.5 * float3(Axis[axis]);
+    int3 b = int3(floor(q));
+    float3 f = q - b;
+    float result = 0.0;
+    lowest = 1e9;
+    highest = -1e9;
+    [loop] for (int i = 0; i < 8; i++)
+    {
+        int3 o = int3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
+        float3 w = lerp(1.0 - f, f, float3(o));
+        float v = FaceValue(source, b + o, axis, home);
+        lowest = min(lowest, v);
+        highest = max(highest, v);
+        result += v * w.x * w.y * w.z;
+    }
+    return result;
+}
+
+float3 SampleVelocity(float3 p, uint home)
+{
+    float a, b;
+    return float3(SampleComponent(_State, p, 0, home, a, b),
+                  SampleComponent(_State, p, 1, home, a, b),
+                  SampleComponent(_State, p, 2, home, a, b));
+}
+
+/// Moves a point by less than one cell, stopping at any closed face in the way.
+float3 Move(float3 from, float3 delta)
+{
+    int3 cell = clamp(int3(floor(from)), 0, GRID_SIZE - 1);
+    float3 to = from + clamp(delta, -0.99, 0.99);
+    [loop] for (int axis = 0; axis < 3; axis++)
+    {
+        int step = int(floor(to[axis])) - cell[axis];
+        if (step == 0) continue;
+        bool up = step > 0;
+        int3 face = up ? cell + Axis[axis] : cell;
+        if (FacePassable(face, axis)) cell += (up ? 1 : -1) * Axis[axis];
+        else to = With(to, axis, float(cell[axis]) + (up ? 0.999 : 0.001));
+    }
+    return to;
+}
+
+float3 Trace(float3 p, uint home, float direction)
+{
+    float scale = direction * _DeltaTime / _CellSize;
+    float3 middle = Move(p, 0.5 * scale * SampleVelocity(p, home));
+    return Move(p, scale * SampleVelocity(middle, home));
+}
+
+/// Starts just inside whichever cell next to the face holds air.
+float3 FacePosition(int3 c, int axis, out uint home)
+{
+    float3 p = float3(c) + 0.5;
+    bool upper = CellKind(Cell(c)) == CELL_AIR;
+    p = With(p, axis, float(c[axis]) + (upper ? 0.001 : -0.001));
+    home = upper ? Cell(c) : Cell(c - Axis[axis]);
+    return p;
+}
+
+[numthreads(4, 4, 4)]
+void AdvectForward(uint3 id : SV_DispatchThreadID)
+{
+    int3 c = int3(id);
+    if (!InGrid(c)) return;
+    float4 old = _State[CellIndex(c)];
+    float4 result = old;
+    [loop] for (int axis = 0; axis < 3; axis++)
+    {
+        if (!FaceOpen(c, axis) || !TouchesAir(c, axis))
+        {
+            result.xyz = With(result.xyz, axis, FacePassable(c, axis) && TouchesAir(c, axis) ? old[axis] : 0.0);
+            continue;
+        }
+        uint home;
+        float a, b;
+        float3 p = FacePosition(c, axis, home);
+        result.xyz = With(result.xyz, axis, SampleComponent(_State, Trace(p, home, -1.0), axis, home, a, b));
+    }
+    _StateOut[CellIndex(c)] = result;
+}
+
+/// MacCormack correction: traces the forward result back, and removes half of the error that shows up.
+/// Without it a jet from a fan would blur away within a metre or two.
+[numthreads(4, 4, 4)]
+void AdvectCorrect(uint3 id : SV_DispatchThreadID)
+{
+    int3 c = int3(id);
+    if (!InGrid(c)) return;
+    float4 old = _State[CellIndex(c)];
+    float4 result = _Forward[CellIndex(c)];
+    [loop] for (int axis = 0; axis < 3; axis++)
+    {
+        if (!FaceOpen(c, axis) || !TouchesAir(c, axis)) continue;
+        uint home;
+        float lowest, highest, a, b;
+        float3 p = FacePosition(c, axis, home);
+        SampleComponent(_State, Trace(p, home, -1.0), axis, home, lowest, highest);
+        float returned = SampleComponent(_Forward, Trace(p, home, 1.0), axis, home, a, b);
+        result.xyz = With(result.xyz, axis, clamp(result[axis] + 0.5 * (old[axis] - returned), lowest, highest));
+    }
+    _StateOut[CellIndex(c)] = result;
+}
+
+// Turbulence too small for the grid, as extra viscosity (Smagorinsky's model), and drag along walls.
+RWStructuredBuffer<float> _ViscosityOut;
+StructuredBuffer<float> _Viscosity;
+static const float AirViscosity = 1.5e-5;     // m²/s
+static const float Smagorinsky = 0.17;
+static const float WallDrag = 0.004;          // Typical of smooth walls when measured 2 to 10 cm away.
+
+float3 CentreSpeed(int3 c)
+{
+    float3 low = _State[CellIndex(c)].xyz;
+    return 0.5 * (low + float3(_State[CellIndex(min(c + Axis[0], GRID_SIZE - 1))].x,
+                               _State[CellIndex(min(c + Axis[1], GRID_SIZE - 1))].y,
+                               _State[CellIndex(min(c + Axis[2], GRID_SIZE - 1))].z));
+}
+
+/// Change of air speed per metre along one axis, one-sided next to a wall.
+float3 Gradient(int3 c, int axis, float3 here)
+{
+    bool below = FacePassable(c, axis), above = FacePassable(c + Axis[axis], axis);
+    float3 low = here, high = here;
+    if (below) low = CentreSpeed(c - Axis[axis]);
+    if (above) high = CentreSpeed(c + Axis[axis]);
+    return (high - low) / (_CellSize * max(1.0, float(below) + float(above)));
+}
+
+[numthreads(4, 4, 4)]
+void ComputeViscosity(uint3 id : SV_DispatchThreadID)
+{
+    int3 c = int3(id);
+    if (!InGrid(c)) return;
+    float result = AirViscosity;
+    if (CellKind(Cell(c)) == CELL_AIR)
+    {
+        float3 here = CentreSpeed(c);
+        float3 dx = Gradient(c, 0, here), dy = Gradient(c, 1, here), dz = Gradient(c, 2, here);
+        float xy = dx.y + dy.x, xz = dx.z + dz.x, yz = dy.z + dz.y;
+        float strain = sqrt(2.0 * (dx.x * dx.x + dy.y * dy.y + dz.z * dz.z) + xy * xy + xz * xz + yz * yz);
+        float mixing = Smagorinsky * _CellSize;
+        result += mixing * mixing * strain;
+    }
+    _ViscosityOut[CellIndex(c)] = result;
+}
+
+[numthreads(4, 4, 4)]
+void ApplyFriction(uint3 id : SV_DispatchThreadID)
+{
+    int3 c = int3(id);
+    if (!InGrid(c)) return;
+    uint index = CellIndex(c);
+    float4 result = _State[index];
+    [loop] for (int axis = 0; axis < 3; axis++)
+    {
+        if (!FaceOpen(c, axis) || !TouchesAir(c, axis)) continue;
+        int3 lower = c - Axis[axis];
+        uint home = CellKind(Cell(c)) == CELL_AIR ? Cell(c) : Cell(lower);
+        float speed = _State[index][axis];
+        float viscosity = 0.5 * (_Viscosity[index] + _Viscosity[CellIndex(lower)]);
+        // Keeps the explicit step stable, whatever the time step.
+        float exchange = min(viscosity * _DeltaTime / (_CellSize * _CellSize), 1.0 / 7.0);
+        float change = 0.0;
+        [loop] for (int i = 0; i < 6; i++)
+        {
+            int side = i >> 1;
+            int3 offset = (i & 1) == 0 ? -Axis[side] : Axis[side];
+            float open = 1.0;
+            if (side != axis)
+            {
+                int3 up = (i & 1) == 0 ? int3(0, 0, 0) : Axis[side];
+                open = 0.5 * (float(FacePassable(c + up, side)) + float(FacePassable(lower + up, side)));
+            }
+            if (open > 0.0) change += open * exchange * (FaceValue(_State, c + offset, axis, home) - speed);
+            change -= (1.0 - open) * speed * min(WallDrag * abs(speed) * _DeltaTime / _CellSize, 0.1);
+        }
+        result.xyz = With(result.xyz, axis, speed + change);
+    }
+    _StateOut[index] = result;
+}
+
+// Faces where a device sets the speed: x = cell, y = axis, z = speed as float bits.
+StructuredBuffer<uint4> _FixedFaces;
+int _FixedFaceCount;
+RWStructuredBuffer<float4> _StateInPlace;
+
+[numthreads(1, 1, 1)]
+void ApplyFixedFaces(uint3 id : SV_DispatchThreadID)
+{
+    // One thread, because two faces of one cell can both be fixed.
+    for (int i = 0; i < _FixedFaceCount; i++)
+    {
+        uint4 face = _FixedFaces[i];
+        float4 state = _StateInPlace[face.x];
+        float speed = asfloat(face.z);
+        if (face.y == 0u) state.x = speed;
+        else if (face.y == 1u) state.y = speed;
+        else state.z = speed;
+        _StateInPlace[face.x] = state;
+    }
+}
+
+float FaceSpeed(int3 c, int axis) { return InGrid(c) ? _State[CellIndex(c)][axis] : 0.0; }
+
+[numthreads(4, 4, 4)]
+void ComputeDivergence(uint3 id : SV_DispatchThreadID)
+{
+    int3 c = int3(id);
+    if (!InGrid(c)) return;
+    float sum = 0.0;
+    if (CellKind(Cell(c)) == CELL_AIR)
+        [loop] for (int axis = 0; axis < 3; axis++) sum += FaceSpeed(c + Axis[axis], axis) - FaceSpeed(c, axis);
+    _DivergenceOut[CellIndex(c)] = sum;
+}
+
+/// Red-black successive over-relaxation. Each pass only reads the other colour, so it can update in place.
+/// Pressure is stored as p·dt/(density·cell size), in m/s. Outside cells stay at zero.
+[numthreads(4, 4, 4)]
+void SolvePressure(uint3 id : SV_DispatchThreadID)
+{
+    int3 c = int3(id);
+    // Half the threads would be idle in a checkerboard, so x is doubled up instead.
+    c.x = c.x * 2 + ((c.y + c.z + _Colour) & 1);
+    if (!InGrid(c) || CellKind(Cell(c)) != CELL_AIR) return;
+    float sum = 0.0, count = 0.0;
+    [loop] for (int axis = 0; axis < 3; axis++)
+    {
+        if (FaceOpen(c, axis)) { sum += _Pressure[CellIndex(c - Axis[axis])]; count += 1.0; }
+        if (FaceOpen(c + Axis[axis], axis)) { sum += _Pressure[CellIndex(c + Axis[axis])]; count += 1.0; }
+    }
+    uint index = CellIndex(c);
+    if (count > 0.0) _Pressure[index] = lerp(_Pressure[index], (sum - _Divergence[index]) / count, _Relaxation);
+}
+
+[numthreads(4, 4, 4)]
+void Project(uint3 id : SV_DispatchThreadID)
+{
+    int3 c = int3(id);
+    if (!InGrid(c)) return;
+    uint index = CellIndex(c);
+    float4 state = _State[index];
+    [loop] for (int axis = 0; axis < 3; axis++)
+        if (FaceOpen(c, axis) && TouchesAir(c, axis))
+            state.xyz = With(state.xyz, axis, state[axis] - _PressureIn[index] + _PressureIn[CellIndex(c - Axis[axis])]);
+    _StateOut[index] = state;
+}
+
+// Whole-grid statistics in two passes of 64 values per thread. The CPU adds up what is left.
+struct Stats
+{
+    float maxCourant;      // Largest total outflow speed of a cell in m/s, which limits the time step.
+    float maxDivergence;   // 1/s
+    float sumDivergence2;
+    float sumSpeed2;
+    float maxSpeed;
+    float sumTemperature;
+    float minTemperature;
+    float maxTemperature;
+    float air;
+    float invalid;
+};
+
+RWStructuredBuffer<Stats> _StatsOut;
+StructuredBuffer<Stats> _StatsIn;
+int _Count;
+
+Stats EmptyStats()
+{
+    Stats s = (Stats)0;
+    s.minTemperature = 1e9;
+    s.maxTemperature = -1e9;
+    return s;
+}
+
+Stats Combine(Stats a, Stats b)
+{
+    a.maxCourant = max(a.maxCourant, b.maxCourant);
+    a.maxDivergence = max(a.maxDivergence, b.maxDivergence);
+    a.sumDivergence2 += b.sumDivergence2;
+    a.sumSpeed2 += b.sumSpeed2;
+    a.maxSpeed = max(a.maxSpeed, b.maxSpeed);
+    a.sumTemperature += b.sumTemperature;
+    a.minTemperature = min(a.minTemperature, b.minTemperature);
+    a.maxTemperature = max(a.maxTemperature, b.maxTemperature);
+    a.air += b.air;
+    a.invalid += b.invalid;
+    return a;
+}
+
+[numthreads(64, 1, 1)]
+void ReduceFields(uint3 id : SV_DispatchThreadID)
+{
+    int first = int(id.x) * 64;
+    if (first >= _Count) return;
+    Stats total = EmptyStats();
+    for (int i = first; i < min(first + 64, _Count); i++)
+    {
+        if (CellKind(_Cells[i]) != CELL_AIR) continue;
+        int3 c = int3(i % GRID_SIZE.x, (i / GRID_SIZE.x) % GRID_SIZE.y, i / (GRID_SIZE.x * GRID_SIZE.y));
+        float4 low = _State[i];
+        float3 high = float3(FaceSpeed(c + Axis[0], 0), FaceSpeed(c + Axis[1], 1), FaceSpeed(c + Axis[2], 2));
+        float3 centre = 0.5 * (low.xyz + high);
+        float divergence = dot(high - low.xyz, float3(1, 1, 1)) / _CellSize;
+        Stats s;
+        s.maxCourant = dot(max(high, 0.0) + max(-low.xyz, 0.0), float3(1, 1, 1));
+        s.maxDivergence = abs(divergence);
+        s.sumDivergence2 = divergence * divergence;
+        s.sumSpeed2 = dot(centre, centre);
+        s.maxSpeed = length(centre);
+        s.sumTemperature = low.w;
+        s.minTemperature = low.w;
+        s.maxTemperature = low.w;
+        s.air = 1.0;
+        // Browsers may optimise away isnan, so test the range instead.
+        s.invalid = abs(low.w) < 1e6 && s.sumSpeed2 < 1e6 ? 0.0 : 1.0;
+        total = Combine(total, s);
+    }
+    _StatsOut[id.x] = total;
+}
+
+[numthreads(64, 1, 1)]
+void ReduceStats(uint3 id : SV_DispatchThreadID)
+{
+    int first = int(id.x) * 64;
+    if (first >= _Count) return;
+    Stats total = EmptyStats();
+    for (int i = first; i < min(first + 64, _Count); i++) total = Combine(total, _StatsIn[i]);
+    _StatsOut[id.x] = total;
+}
