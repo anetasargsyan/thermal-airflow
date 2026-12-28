@@ -1,0 +1,61 @@
+# Apartment airflow and temperature
+
+Build your home in 3D, one floor at a time, and see how air and heat move through it. Try different places for the air
+conditioner before anyone drills a hole.
+
+**[Open the simulator](https://anetasargsyan.github.io/thermal-airflow/)** in a current version of Chrome or Edge on a
+Windows or Mac computer. Everything runs on your computer, and nothing you build is uploaded.
+
+![The sample apartment with warm air spreading from the air conditioner](guide/apartment.png)
+
+## Look around
+
+You arrive in a sample apartment with the heating on.
+
+- **Drag** to turn the view, **drag with the right button** to move it, and **scroll** to zoom.
+- The moving particles are the air. Orange ones are warmer than the average, blue ones are colder.
+- **Slice** shows the temperature or air speed at one height. Point at it to read a value. **All voxels** shows the whole room
+  at once, and **Hide** leaves only the moving air.
+- On the right, switch devices on and off and set the outdoor temperature. The graph shows how each room changes.
+
+## Build your home
+
+1. Choose **Start new**. You get one empty room. What you had open is saved first.
+2. Click a wall and type its length. The opposite wall follows. Click the floor to set the ceiling height.
+3. With a wall selected, choose **Add a room behind this wall**. Repeat until all rooms are there.
+4. Click a selected wall again to pick one stretch of it. Under **Add here**, choose a window or door, then type its size,
+   its height from the floor and its distance from the corner.
+5. Set the wall type and what is behind each wall: outdoors, a neighbour or an unheated space. This decides how much heat
+   you lose.
+
+If a change doesn't fit, the panel says why and nothing happens. **Undo** takes back any change. For a house with several
+storeys, build each one separately.
+
+## Find a place for the air conditioner
+
+1. In **Edit**, choose **Add**, then **Air conditioner**. Drag it along the walls, and type its heating and cooling power from
+   the maker's data sheet.
+2. Choose **Simulate** and watch where the air goes. Look for rooms that stay warm or cold, and for strong air where you sit
+   or sleep.
+3. Give this version a name and choose **Save**. Move the unit, change the name and save again.
+4. In **Compare**, choose **Saved scenarios**, tick your versions and run them. Each one starts the same way, so the
+   temperatures side by side show which place works better.
+
+## Keep your work
+
+Your home comes back when you return in the same browser. **Save** keeps several versions there. Clearing the browser's data
+deletes them, so use **Export everything** to get one file with all of them. **Import file** brings it back, on any computer.
+
+## How far to trust it
+
+Differences between two versions are more reliable than the temperatures themselves. Nothing has been compared with a real
+home yet, and sunlight and humidity are left out. Use it to compare ideas, not to choose the size of a unit. For results that
+matter, use **Normal 10 cm** or **Fine 5 cm** voxels. [How accurate it is](https://github.com/anetasargsyan/thermal-airflow/blob/main/VALIDATION.md)
+has the measurements.
+
+## If it doesn't start
+
+The simulator needs WebGPU, so use Chrome or Edge with graphics acceleration turned on. If it runs slowly, choose **Fast 20 cm**.
+
+To build or change the simulator itself, read the
+[development notes](https://github.com/anetasargsyan/thermal-airflow/blob/main/DEVELOPMENT.md).
