@@ -190,5 +190,66 @@ namespace ThermalAirflow.Tests
                 foreach (string name in store.Names) store.Delete(name);
             }
         }
+
+        [Test]
+        public void SuggestedAcPlacesAreFreeAndCanRun()
+        {
+            Apartment a = SampleApartment.Create();
+            string before = JsonUtility.ToJson(a);
+            AirConditioner model = AcPlaces.Model(a, 0);
+            var places = AcPlaces.Suggest(a, model);
+            Assert.GreaterOrEqual(places.Count, 3, "The sample has several outer walls");
+            var cases = AcPlaces.Cases(a, 0, places);
+            Assert.AreEqual(places.Count + 1, cases.Count);
+            Assert.AreEqual(before, JsonUtility.ToJson(a), "Comparing changes nothing");
+            foreach (ComparisonCase item in cases)
+            {
+                Assert.AreEqual(1, item.Apartment.airConditioners.Count);
+                ApartmentEdit.Check(item.Apartment);
+                using var run = new TestRun(item.Apartment, 0.2f, item.Apartment.fans.ToArray());
+                Assert.AreEqual(0, run.Advance(1).Invalid, item.Name);
+            }
+        }
+
+        [Test]
+        public void AcPlacesNeedFreeWall()
+        {
+            Apartment a = SampleApartment.Create();
+            AirConditioner model = AcPlaces.Model(a, 0);
+            // The window in the first wall runs from 2.2 to 3.7 m and up to 2.3 m, the unit hangs from 2.05 m.
+            StringAssert.Contains("window", Assert.Throws<LayoutException>(() => AcPlaces.At(a, model, new Vector3(0.1f, 0, 2.9f))).Message);
+            AirConditioner free = AcPlaces.At(a, model, new Vector3(0.1f, 0, 1));
+            Assert.AreEqual(0, free.position.x, 1e-3f);
+            Assert.IsTrue(AcPlaces.Same(free, AcPlaces.At(a, model, new Vector3(0.1f, 0, 1.2f))));
+            a.airConditioners[0].mode = DeviceMode.Off;
+            Assert.Throws<LayoutException>(() => AcPlaces.Cases(a, 0, new[] { new Vector3(0.1f, 0, 1) }));
+        }
+
+        [Test]
+        public void AnEmptyApartmentCanComparePlacesAndTakeOne()
+        {
+            Apartment a = SampleApartment.Empty();
+            var cases = AcPlaces.Cases(a, 0, AcPlaces.Suggest(a, AcPlaces.Model(a, 0)));
+            Assert.AreEqual(4, cases.Count, "One for each wall, and none for a unit that isn't there");
+            var session = new EditSession(a);
+            Assert.IsTrue(session.Do(x => AcPlaces.Put(x, 0, cases[1].Unit)));
+            Assert.AreEqual(cases[1].Unit.position, session.Apartment.airConditioners[0].position);
+        }
+
+        [Test]
+        public void TheVerdictNamesTheBestPlace()
+        {
+            Apartment a = SampleApartment.Empty();
+            var cases = AcPlaces.Cases(a, 0, AcPlaces.Suggest(a, AcPlaces.Model(a, 0)).Take(2).ToList());
+            void Result(int i, float mean) => cases[i].Result = new ComparisonResult { RoomNames = new[] { "Room 1" }, Rooms = new[] { new RoomReading { Mean = mean } } };
+            Result(0, 20);
+            Result(1, 21);
+            var comparison = new Comparison(cases, 600);
+            Assert.AreEqual("", AcPlaces.Verdict(comparison), "Still running");
+            comparison.Stop();
+            StringAssert.Contains(cases[1].Name, AcPlaces.Verdict(comparison));
+            Result(0, 21.05f);
+            StringAssert.Contains("hardly matters", AcPlaces.Verdict(comparison));
+        }
     }
 }

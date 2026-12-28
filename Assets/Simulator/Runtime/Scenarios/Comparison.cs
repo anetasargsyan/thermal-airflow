@@ -11,6 +11,9 @@ namespace ThermalAirflow
         /// <summary>Why it couldn't run, or null.</summary>
         public string Problem;
         public ComparisonResult Result;
+        /// <summary>The unit at the place this case tries, when places are compared, and its position in the list.</summary>
+        public AirConditioner Unit;
+        public int UnitIndex;
     }
 
     public sealed class ComparisonResult

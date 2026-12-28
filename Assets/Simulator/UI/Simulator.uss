@@ -58,3 +58,7 @@
 .root .unity-base-popup-field.field > Label { width: 100%; margin-bottom: 2px; }
 .root .unity-base-popup-field.field > .unity-base-field__input { flex-basis: auto; flex-grow: 0; }
 .help { flex-grow: 0; flex-basis: 32px; margin-right: 0; -unity-font-style: bold; }
+.root .mark { background-color: rgb(32, 81, 143); -unity-font-style: bold; font-size: 14px; }
+.use { width: 110px; margin-left: 10px; }
+.use .choice { padding: 2px; min-height: 20px; flex-shrink: 0; }
+.results .row { flex-shrink: 0; margin-bottom: 4px; }

@@ -195,7 +195,7 @@ namespace ThermalAirflow
             if (edit == null)
             {
                 edit = new EditPanel(app, root, leftPanel, tags, highlight, app.Store);
-                compare = new ComparePanel(app, root, app.Store);
+                compare = new ComparePanel(app, root, tags, app.Store);
                 edit.Show(false);
                 compare.Show(false);
             }
@@ -285,7 +285,7 @@ namespace ThermalAirflow
             bool editing = app.Mode == AppMode.Edit;
             Ray ray = Camera.main.ScreenPointToRay(mouse);
             app.orbitCamera.pointerOverPanel = overPanel | (editing && edit.Tick(ray, overPanel, root.panel, Camera.main));
-            compare.Tick();
+            compare.Tick(ray, overPanel, root.panel, Camera.main);
 
             bool hit = view.Hit(ray, out Vector3 point) && !overPanel;
             app.Probe = hit ? point : null;

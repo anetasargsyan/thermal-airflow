@@ -463,15 +463,7 @@ namespace ThermalAirflow
         public bool Tick(Ray ray, bool overPanel, IPanel panel, Camera camera)
         {
             Vector3 mouse = Input.mousePosition;
-            foreach ((Label label, Vector3 place) in labels)
-            {
-                bool front = Vector3.Dot(place - camera.transform.position, camera.transform.forward) > 0;
-                label.style.visibility = front ? Visibility.Visible : Visibility.Hidden;
-                if (!front) continue;
-                Vector2 at = RuntimePanelUtils.CameraTransformWorldToPanel(panel, place, camera);
-                label.style.left = at.x - label.layout.width / 2;
-                label.style.top = at.y - label.layout.height / 2;
-            }
+            foreach ((Label label, Vector3 place) in labels) label.PlaceAt(panel, place, camera);
 
             if (Input.GetMouseButtonDown(0) && !overPanel)
             {

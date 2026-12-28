@@ -33,13 +33,17 @@ storeys, build each one separately.
 
 ## Find a place for the air conditioner
 
-1. In **Edit**, choose **Add**, then **Air conditioner**. Drag it along the walls, and type its heating and cooling power from
-   the maker's data sheet.
-2. Choose **Simulate** and watch where the air goes. Look for rooms that stay warm or cold, and for strong air where you sit
-   or sleep.
-3. Give this version a name and choose **Save**. Move the unit, change the name and save again.
-4. In **Compare**, choose **Saved scenarios**, tick your versions and run them. Each one starts the same way, so the
-   temperatures side by side show which place works better.
+1. In **Edit**, choose **Add**, then **Air conditioner**, and type its heating and cooling power from the maker's data sheet.
+   Without this step, a common unit is used.
+2. In **Compare**, **AC position** is already chosen. Click the walls where the unit could hang, or choose
+   **Suggest places on outer walls**.
+3. Choose **Run**. Each place starts the same way and runs for the same time, which can take a while. The result says
+   which place gets your rooms closest to the wanted temperature, and shows every room's temperature and air speed.
+4. Choose **Use this place** to move the unit there. Then watch in **Simulate** where the air goes, and look for strong air
+   where you sit or sleep.
+
+**Compare** can also try other outdoor temperatures, AC sizes, open or closed doors, a second unit, or versions of your home
+that you saved.
 
 ## Keep your work
 

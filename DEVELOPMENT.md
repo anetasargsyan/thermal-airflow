@@ -66,6 +66,8 @@ Units are metres, seconds, °C and watts. Fan and AC flow is in m³/h.
   **Export everything** writes one file with the open apartment and every saved scenario. **Import file** opens both kinds
   and never overwrites a saved scenario. Files are JSON with a version number (`ScenarioFile.cs`, `ProjectFile.cs`).
   Nothing is uploaded.
+- **AC position** (`AcPlaces.cs`) hangs the unit at every marked place. The verdict uses the average distance of the room
+  averages from the unit's target, and calls places equal when they are within 0.1 °C.
 - **Compare** runs several cases for the same simulated time with the same voxels. The AC sizes use one rating for both
   heating and cooling, until the makers' figures are known.
 

@@ -86,6 +86,17 @@ namespace ThermalAirflow
             return parent.Put(toggle, "toggle");
         }
 
+        /// <summary>Centres a label on a place in the 3D view, or hides it when that is behind the camera.</summary>
+        public static void PlaceAt(this Label label, IPanel panel, UnityEngine.Vector3 place, UnityEngine.Camera camera)
+        {
+            bool front = UnityEngine.Vector3.Dot(place - camera.transform.position, camera.transform.forward) > 0;
+            label.style.visibility = front ? Visibility.Visible : Visibility.Hidden;
+            if (!front) return;
+            UnityEngine.Vector2 at = RuntimePanelUtils.CameraTransformWorldToPanel(panel, place, camera);
+            label.style.left = at.x - label.layout.width / 2;
+            label.style.top = at.y - label.layout.height / 2;
+        }
+
         public static void Show(this VisualElement element, bool visible) =>
             element.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
     }
