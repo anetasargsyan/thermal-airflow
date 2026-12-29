@@ -75,7 +75,7 @@ namespace ThermalAirflow
         }
     }
 
-    public enum OpeningKind { Window, Door }
+    public enum OpeningKind { Window, Door, Gap }
 
     public enum OpeningState { Closed, Tilted, Open }
 
@@ -148,6 +148,8 @@ namespace ThermalAirflow
                 new(Polystyrene, 150), new(Concrete, 200), new(Plaster, 15))
         };
 
+        public const string Gap = "No_Wall";
+
         public static WallType Slab(string id) =>
             Slabs.FirstOrDefault(s => s.Id == id) ?? throw new ArgumentException($"Unknown floor or ceiling type '{id}'");
 
@@ -161,7 +163,9 @@ namespace ThermalAirflow
             new OpeningType("Window_Wood_Newer", "Wooden, newer", OpeningKind.Window, 1.2f, 1.4f, 0.9f, 2.7f),
             new OpeningType("Door_Balcony_PVC", "Balcony door, PVC, glazed", OpeningKind.Door, 0.9f, 2.3f, 0f, 1.7f),
             new OpeningType("Door_Interior_White", "Inner door, wood", OpeningKind.Door, 0.8f, 2.05f, 0f, 2f),
-            new OpeningType("Door_Entrance_Solid", "Entrance door, solid", OpeningKind.Door, 0.9f, 2.05f, 0f, 2f)
+            new OpeningType("Door_Entrance_Solid", "Entrance door, solid", OpeningKind.Door, 0.9f, 2.05f, 0f, 2f),
+            // Nothing at all, so it has no model and is always open.
+            new OpeningType(Gap, "Open, no wall", OpeningKind.Gap, 1f, 10f, 0f, 0f)
         };
 
         public static WallType Wall(string id) =>

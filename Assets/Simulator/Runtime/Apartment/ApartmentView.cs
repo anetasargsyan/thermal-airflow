@@ -161,6 +161,8 @@ namespace ThermalAirflow
                 MeshObject("Threshold", holder, ApartmentMeshes.WallBox(piece.Along, -0.02f, piece.Width, 0.02f,
                     piece.Wall.Thickness), catalog.floor);
 
+            if (piece.Opening.Kind == OpeningKind.Gap) return;
+
             // The imported root carries its own axis rotation, so position and size go on a parent.
             Transform frame = Child(piece.Opening.Name, holder);
             GameObject model = Instantiate(catalog.Model(piece.Opening.Id), frame, false);

@@ -99,6 +99,6 @@ namespace ThermalAirflow
         }
 
         static IEnumerable<Piece> Doors(Apartment a) => a.rooms.SelectMany(r => r.sides).SelectMany(s => s.pieces)
-            .Where(p => p.IsOpening && p.otherSide == OtherSide.Room);
+            .Where(p => p.IsOpening && !p.IsGap && p.otherSide == OtherSide.Room);
     }
 }

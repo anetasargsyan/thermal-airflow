@@ -17,7 +17,7 @@ namespace ThermalAirflow
 
         readonly SimulatorApp app;
         readonly Label size;
-        readonly Material highlight, window, door;
+        readonly Material highlight, window, door, gap;
         readonly Mesh cube;
         Grip grip;
         Selection held, covering;
@@ -38,6 +38,7 @@ namespace ThermalAirflow
             this.cube = cube;
             window = new Material(highlight) { color = new Color(0.25f, 0.65f, 0.95f, 0.9f) };
             door = new Material(highlight) { color = new Color(0.55f, 0.36f, 0.2f, 0.9f) };
+            gap = new Material(highlight) { color = new Color(0.95f, 0.95f, 0.95f, 0.8f) };
             size = tags.Text("", "tag", "mark");
             size.Show(false);
         }
@@ -46,6 +47,7 @@ namespace ThermalAirflow
         {
             UnityEngine.Object.Destroy(window);
             UnityEngine.Object.Destroy(door);
+            UnityEngine.Object.Destroy(gap);
         }
 
         public void Stop()
@@ -247,7 +249,7 @@ namespace ThermalAirflow
                     {
                         if (piece.Role != PieceRole.Opening) continue;
                         Vector2 low = side.Start + side.Direction * piece.Along;
-                        Box(piece.Opening.Kind == OpeningKind.Window ? window : door,
+                        Box(piece.Opening.Kind switch { OpeningKind.Window => window, OpeningKind.Door => door, _ => gap },
                             Around(low, low + side.Direction * piece.Width + side.Outward * piece.Wall.Thickness), room.Source.ceilingHeight);
                     }
         }

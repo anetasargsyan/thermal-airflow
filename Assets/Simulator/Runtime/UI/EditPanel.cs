@@ -316,7 +316,7 @@ namespace ThermalAirflow
             right.Text(room.name, "title");
             right.Text($"{app.Layout[index].FloorArea:F2} m², {app.Layout[index].Volume:F1} m³", "quiet", "block");
             right.TextInput("Name", room.name, v => { if (v.Trim() != "") Session.Do(x => x.rooms[index].name = v.Trim()); });
-            right.Field("Ceiling height (m)", room.ceilingHeight, v => Session.Do(x => x.rooms[index].ceilingHeight = v));
+            right.Field("Ceiling height (m)", room.ceilingHeight, v => Session.Do(x => ApartmentEdit.SetCeiling(x, index, v)));
             right.Text("Sides", "quiet");
             for (int i = 0; i < room.sides.Count; i++)
             {
@@ -382,7 +382,11 @@ namespace ThermalAirflow
             WallField(wall.wall, s, -1);
             BehindField("Behind it", wall.otherSide, (a, v) => { foreach (Piece p in a.rooms[s.Room].sides[s.Side].pieces) p.otherSide = v; });
             float loss = app.Layout[s.Room].Sides[s.Side].Pieces.Sum(p => p.UValue * p.Area);
-            right.Text($"Heat loss {loss:F1} W for each °C of difference", "quiet", "block");
+            bool open = side.pieces.Any(p => p.IsGap);
+            right.Text($"Heat loss {loss:F1} W for each °C of difference{(open ? ", plus the air that passes through the open part" : "")}", "quiet", "block");
+            if (open) right.Press("Put the wall back", () => Session.Do(a => ApartmentEdit.CloseWall(a, s.Room, s.Side)));
+            if (!side.pieces.All(p => p.IsGap)) right.Press("Remove this wall", () => Session.Do(a => ApartmentEdit.OpenWall(a, s.Room, s.Side)));
+            right.Press("Make it all windows", () => Session.Do(a => ApartmentEdit.GlassWall(a, s.Room, s.Side)));
             right.Press("Add a room behind this wall", () =>
             {
                 int added = -1;
@@ -404,6 +408,8 @@ namespace ThermalAirflow
                 WallField(p.wall, s, s.Piece);
                 BehindField("Behind it", p.otherSide, (a, v) => a.rooms[s.Room].sides[s.Side].pieces[s.Piece].otherSide = v);
                 AddToWall(s);
+                right.Press("Remove this stretch", () => Session.Do(a => ApartmentEdit.OpenWall(a, s.Room, s.Side, s.Piece)));
+                right.Press("Make it all windows", () => Session.Do(a => ApartmentEdit.GlassWall(a, s.Room, s.Side, s.Piece)));
                 right.Press("Split in two", () => Session.Do(a => ApartmentEdit.SplitWall(a, s.Room, s.Side, s.Piece)));
                 right.Press("Join to the wall beside it", () => Session.Do(a => ApartmentEdit.RemovePiece(a, s.Room, s.Side, s.Piece)));
                 return;
@@ -415,6 +421,12 @@ namespace ThermalAirflow
             right.Text("Drag it to slide it along the wall.", "quiet", "block");
             right.Text($"Wall below {p.sill:0.00} m, above {Mathf.Max(0, room.ceilingHeight - p.sill - p.height):0.00} m", "quiet", "block");
             OpeningType type = Library.Opening(p.opening);
+            if (p.IsGap)
+            {
+                right.Text(p.otherSide == OtherSide.Room ? "Air and heat pass freely between the rooms." : "This is open to the outdoor air.", "quiet", "block");
+                right.Press("Put the wall back", () => Session.Do(a => ApartmentEdit.RemovePiece(a, s.Room, s.Side, s.Piece)));
+                return;
+            }
             List<OpeningType> types = Library.Openings.Where(o => o.Kind == type.Kind).ToList();
             right.Pick("Type", types.Select(t => $"{t.Name}, U {t.UValue:F1}"), types.IndexOf(type), i => Session.Do(a => ApartmentEdit.SetOpeningType(a, s.Room, s.Side, s.Piece, types[i].Id)));
             OpeningState[] states = type.CanTilt

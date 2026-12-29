@@ -27,6 +27,7 @@ namespace ThermalAirflow
         public OtherSide otherSide;
 
         public bool IsOpening => !string.IsNullOrEmpty(opening);
+        public bool IsGap => opening == Library.Gap;
 
         public static Piece Wall(string wall, float length, OtherSide otherSide = OtherSide.Outdoors) =>
             new() { wall = wall, width = length, otherSide = otherSide };
@@ -35,7 +36,8 @@ namespace ThermalAirflow
         public static Piece Opening(string type, OtherSide otherSide = OtherSide.Outdoors)
         {
             OpeningType t = Library.Opening(type);
-            return new Piece { opening = type, width = t.Width, height = t.Height, sill = t.Sill, otherSide = otherSide };
+            return new Piece { opening = type, width = t.Width, height = t.Height, sill = t.Sill, otherSide = otherSide,
+                state = t.Kind == OpeningKind.Gap ? OpeningState.Open : OpeningState.Closed };
         }
 
         /// <summary>Free area for air in m²: gap × (width + height) when tilted, the full opening when open.</summary>

@@ -64,6 +64,7 @@ Units are metres, seconds, °C and watts. Fan and AC flow is in m³/h.
 - **Heated floors** (`HeatedFloor.cs`) put their heat into the floor's lowest screed node in `Walls.compute`. A thermostat
   above the corners controls them, and they hold back when the surface gets near 29 °C. A floor of type F1 has no insulation, so
   more heat goes down than with F2. Rectangles are cut off where a wall moves over them.
+- **Remove this wall** replaces the wall with an opening of kind `Gap`: full height, always open and without a model.
 - A wall that gets longer takes the opposite wall and the rooms behind it along. A wider window takes its width from the
   wall beside it.
 - What you have open, including the view and the speed, is kept in the browser and comes back on the next visit. The air

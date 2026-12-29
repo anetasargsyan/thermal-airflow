@@ -123,7 +123,10 @@ namespace ThermalAirflow
             int best = -1;
             for (int i = 0; i < s.pieces.Count; i++)
                 if (!s.pieces[i].IsOpening && (best < 0 || s.pieces[i].width > s.pieces[best].width)) best = i;
-            if (best < 0) throw new LayoutException($"{room.name}: a side without plain wall can't change its length.");
+            if (best >= 0) return best;
+            // Without plain wall, the open part changes its length, or else the widest window.
+            for (int i = 0; i < s.pieces.Count; i++)
+                if (best < 0 || (s.pieces[i].IsGap, s.pieces[i].width).CompareTo((s.pieces[best].IsGap, s.pieces[best].width)) > 0) best = i;
             return best;
         }
 
@@ -243,6 +246,101 @@ namespace ThermalAirflow
             if (other < 0) throw new LayoutException("This is the only wall here. Change its length instead.");
             s.pieces[other].width = Round(s.pieces[other].width + p.width);
             s.pieces.RemoveAt(piece);
+        }
+
+        /// <summary>Takes a stretch of wall away, or a whole side with everything in it if the piece is negative.</summary>
+        public static void OpenWall(Apartment a, int room, int side, int piece = -1)
+        {
+            Side s = Own(a, room, side);
+            Clear(a, room, side, piece, true);
+            for (int i = 0; i < s.pieces.Count; i++)
+            {
+                if (piece >= 0 && i != piece) continue;
+                Piece old = s.pieces[i], gap = Piece.Opening(Library.Gap, old.otherSide);
+                (gap.wall, gap.width, gap.height) = (WallLike(old, s, i, old.width).wall, old.width, a.rooms[room].ceilingHeight);
+                s.pieces[i] = gap;
+            }
+            for (int i = s.pieces.Count - 1; i > 0; i--)
+            {
+                Piece one = s.pieces[i - 1], two = s.pieces[i];
+                if (!one.IsGap || !two.IsGap || one.otherSide != two.otherSide || one.height != two.height || one.sill != two.sill) continue;
+                one.width = Round(one.width + two.width);
+                s.pieces.RemoveAt(i);
+            }
+        }
+
+        /// <summary>Puts wall back wherever a side is open.</summary>
+        public static void CloseWall(Apartment a, int room, int side)
+        {
+            Side s = Own(a, room, side);
+            for (int i; (i = s.pieces.FindIndex(p => p.IsGap)) >= 0;) RemovePiece(a, room, side, i);
+        }
+
+        /// <summary>Fills a stretch of wall with windows from floor to ceiling, or a whole side except its doors if the piece is negative.</summary>
+        public static void GlassWall(Apartment a, int room, int side, int piece = -1)
+        {
+            const float usual = 1.2f, narrowest = 0.4f;
+            const string type = "Window_Euro_PVC_One_Sash";
+            Side s = Own(a, room, side);
+            Clear(a, room, side, piece, false);
+            float height = a.rooms[room].ceilingHeight;
+            var result = new List<Piece>();
+            for (int i = 0; i < s.pieces.Count; i++)
+            {
+                Piece p = s.pieces[i];
+                if (piece >= 0 ? i != piece : p.IsOpening && Library.Opening(p.opening).Kind == OpeningKind.Door)
+                {
+                    result.Add(p);
+                    continue;
+                }
+                float width = p.width;
+                string wall = WallLike(p, s, i, width).wall;
+                while (piece < 0 && i + 1 < s.pieces.Count && s.pieces[i + 1].otherSide == p.otherSide &&
+                       !(s.pieces[i + 1].IsOpening && Library.Opening(s.pieces[i + 1].opening).Kind == OpeningKind.Door)) width += s.pieces[++i].width;
+                if (width < narrowest)
+                {
+                    // Too narrow for glass. A sliver beside a door stays wall.
+                    if (piece >= 0) throw new LayoutException($"A window needs at least {narrowest:F1} m of wall.");
+                    result.Add(Piece.Wall(wall, Round(width), p.otherSide));
+                    continue;
+                }
+                int count = Mathf.Max(1, Mathf.RoundToInt(width / usual));
+                float each = Round(width / count);
+                for (int k = 0; k < count; k++)
+                {
+                    Piece window = Piece.Opening(type, p.otherSide);
+                    (window.wall, window.width, window.height, window.sill) = (wall, k < count - 1 ? each : Round(width - each * (count - 1)), height, 0);
+                    result.Add(window);
+                }
+            }
+            s.pieces = result;
+        }
+
+        /// <summary>Refuses to take away a wall that something hangs on.</summary>
+        static void Clear(Apartment a, int room, int side, int piece, bool radiators)
+        {
+            LayoutSide wall = ApartmentLayout.Build(a)[room].Sides[side];
+            float from = piece < 0 ? 0 : wall.Source.pieces.Take(piece).Sum(p => p.width);
+            float to = piece < 0 ? wall.Length : from + wall.Source.pieces[piece].width;
+            foreach (object thing in Things(a))
+            {
+                if (!(thing is AirConditioner || radiators && thing is HeatSource { water: > 0 })) continue;
+                Vector2 p = Flat(Middle(thing)) - wall.Start;
+                float along = Vector2.Dot(p, wall.Direction), away = Vector2.Dot(p, wall.Outward);
+                float half = (thing is AirConditioner ac ? ac.width : Mathf.Max(((HeatSource)thing).size.x, ((HeatSource)thing).size.z)) / 2;
+                if (along + half <= from + 0.01f || along - half >= to - 0.01f || away < -0.3f || away > Thickness(wall) + 0.3f) continue;
+                string name = thing is AirConditioner unit ? unit.name : ((HeatSource)thing).name;
+                throw new LayoutException($"{name} hangs on this wall. Move it to another wall first.");
+            }
+        }
+
+        /// <summary>Changes the height of a room. Windows and openings that reach the ceiling follow it.</summary>
+        public static void SetCeiling(Apartment a, int room, float height)
+        {
+            Room r = a.rooms[room];
+            foreach (Piece p in r.sides.Where(s => !s.ownedByOtherRoom).SelectMany(s => s.pieces))
+                if (p.IsOpening && p.sill + p.height > r.ceilingHeight - 0.002f && height > p.sill) p.height = Round(height - p.sill);
+            r.ceilingHeight = height;
         }
 
         /// <summary>Joins a piece to the one before it if both are the same kind of wall.</summary>

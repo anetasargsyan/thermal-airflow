@@ -83,7 +83,8 @@ namespace ThermalAirflow
                     LayoutSide side = layout[r].Sides[s];
                     bool open = now.Kind is SelectionKind.Side or SelectionKind.Piece && now.Room == r && now.Side == s;
                     foreach (LayoutPiece piece in side.Pieces)
-                        Offer(Box(side, piece.Along, piece.Bottom, piece.Width, piece.Height, piece.Wall.Thickness),
+                        // Where there is no wall, only the strip on the floor can be clicked, so the room behind stays in reach.
+                        Offer(Box(side, piece.Along, piece.Bottom, piece.Width, piece.Source.IsGap && piece.Role == PieceRole.Opening ? 0.02f : piece.Height, piece.Wall.Thickness),
                             open || piece.Role == PieceRole.Opening ? Selection.OfPiece(r, s, side.Source.pieces.IndexOf(piece.Source)) : Selection.OfSide(r, s));
                 }
             if (ray.direction.y < 0)

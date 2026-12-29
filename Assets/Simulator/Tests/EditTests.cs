@@ -171,6 +171,7 @@ namespace ThermalAirflow.Tests
         [Test]
         public void ResizedFramesKeepTheirThickness([ValueSource(typeof(Library), nameof(Library.Openings))] OpeningType type)
         {
+            if (type.Kind == OpeningKind.Gap) Assert.Pass("Nothing to draw");
             var catalog = UnityEditor.AssetDatabase.LoadAssetAtPath<PartsCatalog>("Assets/Simulator/Parts/PartsCatalog.asset");
             var frame = new GameObject("Frame").transform;
             var made = new System.Collections.Generic.List<Mesh>();
@@ -410,6 +411,67 @@ namespace ThermalAirflow.Tests
             Assert.AreEqual(new Rect(1, 1, 2.5f, 2), ApartmentEdit.DragArea(layout, area, new Vector2Int(1, 0), new Vector2(0.51f, 1)));
             Assert.AreEqual(4, ApartmentEdit.DragArea(layout, area, new Vector2Int(1, 0), new Vector2(9, 0)).xMax, 1e-3f, "Up to the wall");
             Assert.AreEqual(new Rect(2, 0, 2, 2), ApartmentEdit.DragArea(layout, area, Vector2Int.zero, new Vector2(1.5f, -1.5f)));
+        }
+
+        // ---- Open walls and glass ----
+
+        [Test]
+        public void AWallCanGoAndComeBack()
+        {
+            Apartment before = SampleApartment.Empty();
+            Apartment open = ApartmentEdit.Apply(before, e => ApartmentEdit.OpenWall(e, 0, 1));
+            Piece gap = open.rooms[0].sides[1].pieces.Single();
+            Assert.IsTrue(gap.IsGap && gap.state == OpeningState.Open);
+            Assert.AreEqual((4f, 2.7f), (gap.width, gap.height));
+            Apartment lower = ApartmentEdit.Apply(open, e => ApartmentEdit.SetCeiling(e, 0, 2.4f));
+            Assert.AreEqual(2.4f, lower.rooms[0].sides[1].pieces[0].height, 1e-3f);
+            Apartment longer = ApartmentEdit.Apply(open, e => ApartmentEdit.SlideWall(e, 0, 2, 1));
+            Assert.AreEqual(5, longer.rooms[0].sides[1].Length, 1e-3f, "An open side still changes its length");
+            Apartment back = ApartmentEdit.Apply(open, e => ApartmentEdit.CloseWall(e, 0, 1));
+            Assert.AreEqual(before.rooms[0].sides[1].pieces.Single().wall, back.rooms[0].sides[1].pieces.Single().wall);
+        }
+
+        [Test]
+        public void AWallWithADeviceOnItStays()
+        {
+            Apartment sample = Sample;
+            Vector2 unit = new(sample.airConditioners[0].position.x, sample.airConditioners[0].position.z);
+            (int room, int side) = (from r in Enumerable.Range(0, sample.rooms.Count)
+                from i in Enumerable.Range(0, sample.rooms[r].sides.Count)
+                let s = Layout(sample, r).Sides[i]
+                let along = Vector2.Dot(unit - s.Start, s.Direction)
+                let away = Vector2.Dot(unit - s.Start, s.Outward)
+                // It may hang on the far face of a wall that the neighbouring room owns.
+                where !s.Source.ownedByOtherRoom && along > 0 && along < s.Length && away > -0.3f && away < s.Pieces[0].Wall.Thickness + 0.05f
+                select (r, i)).First();
+            StringAssert.Contains("hangs on this wall", Assert.Throws<LayoutException>(() => ApartmentEdit.Apply(sample, e => ApartmentEdit.OpenWall(e, room, side))).Message);
+            StringAssert.Contains("hangs on this wall", Assert.Throws<LayoutException>(() => ApartmentEdit.Apply(sample, e => ApartmentEdit.GlassWall(e, room, side))).Message);
+        }
+
+        [Test]
+        public void AWholeWallCanBeWindows()
+        {
+            Apartment a = ApartmentEdit.Apply(SampleApartment.Empty(), e => ApartmentEdit.GlassWall(e, 0, 0));
+            Side side = a.rooms[0].sides[0];
+            Assert.AreEqual(3, side.pieces.Count);
+            Assert.AreEqual(4, side.Length, 1e-3f);
+            Assert.IsTrue(side.pieces.All(p => p.IsOpening && !p.IsGap && p.sill == 0 && p.height == 2.7f));
+            // Doors stay.
+            Apartment door = ApartmentEdit.Apply(SampleApartment.Empty(), e =>
+            {
+                ApartmentEdit.AddOpeningNear(e, 0, 0, "Door_Balcony_PVC", 2);
+                ApartmentEdit.GlassWall(e, 0, 0);
+            });
+            Assert.AreEqual(1, door.rooms[0].sides[0].pieces.Count(p => p.opening == "Door_Balcony_PVC"));
+            Assert.AreEqual(4, door.rooms[0].sides[0].Length, 1e-3f);
+        }
+
+        [Test]
+        public void ComparingDoorsLeavesOpenWallsOpen()
+        {
+            Apartment a = ApartmentEdit.Apply(Sample, e => ApartmentEdit.OpenWall(e, 0, 2, 2));
+            foreach (ComparisonCase item in Comparison.Variants(a, ComparisonKind.Doors))
+                Assert.IsTrue(item.Apartment.rooms[0].sides[2].pieces.Where(p => p.IsGap).All(p => p.state == OpeningState.Open));
         }
     }
 }

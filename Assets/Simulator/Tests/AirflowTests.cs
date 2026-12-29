@@ -90,5 +90,42 @@ namespace ThermalAirflow.Tests
             Assert.Less(left, 0, "Air turns left in front of the left half");
             Assert.Greater(right, 0, "and right in front of the right half");
         }
+
+        [Test]
+        public void AirMixesFreelyWhereAWallIsGone()
+        {
+            float Difference(bool open)
+            {
+                Apartment apartment = TestRun.TwoRooms(OpeningState.Open);
+                if (open) ApartmentEdit.OpenWall(apartment, 0, 2);
+                apartment.heatSources.Add(new HeatSource { position = new Vector3(1, 0.1f, 1.5f), watts = 1500 });
+                using var run = new TestRun(apartment, 0.2f);
+                Assert.AreEqual(0, run.Advance(120).Invalid);
+                float Average(float left)
+                {
+                    float sum = 0;
+                    for (int x = 0; x < 5; x++)
+                    for (int y = 0; y < 5; y++)
+                    for (int z = 0; z < 7; z++)
+                        sum += run.Temperature(new Vector3(left + 0.3f + 0.6f * x, 0.3f + 0.5f * y, 0.3f + 0.55f * z));
+                    return sum / 175;
+                }
+                return Average(0) - Average(3.1f);
+            }
+            float door = Difference(false), gone = Difference(true);
+            Assert.Less(gone, door * 0.7f);
+            TestContext.WriteLine($"Rooms differ by {door:F2} °C with an open door, {gone:F2} °C without the wall");
+        }
+
+        [Test]
+        public void ARoomOpenToTheOutdoorsCoolsDown([Values(0.1f, 0.2f)] float cell)
+        {
+            Apartment apartment = TestRun.Insulated(TestRun.Box("Room", 0, 4, 3));
+            apartment.outdoorTemperature = 5;
+            ApartmentEdit.OpenWall(apartment, 0, 1);
+            using var run = new TestRun(apartment, cell);
+            Assert.AreEqual(0, run.Advance(60).Invalid);
+            Assert.Less(run.Temperature(new Vector3(2, 0.5f, 1.5f)), 10);
+        }
     }
 }
