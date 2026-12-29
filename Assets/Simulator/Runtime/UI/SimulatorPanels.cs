@@ -232,10 +232,21 @@ namespace ThermalAirflow
                     block.Number(16, 30, 0.5f, source.target, v => $"Target {v:F1} °C", v => { source.target = v; app.ApplySettings(); });
                 Live(block, () => app.Device(device) is { } s ? $"{s.Power:F0} W\nSo far {s.Delivered / 3.6e6:F3} kWh" : "");
             }
+            for (int i = 0; i < apartment.heatedFloors.Count; i++)
+            {
+                int number = i;
+                HeatedFloor floor = apartment.heatedFloors[i];
+                VisualElement block = devices.Put(new VisualElement(), "block");
+                block.Text(floor.name, "title");
+                block.Switch("On", floor.on, on => { floor.on = on; app.ApplySettings(); });
+                block.Number(16, 30, 0.5f, floor.target, v => $"Target {v:F1} °C", v => { floor.target = v; app.ApplySettings(); });
+                Live(block, () => app.HeatedFloor(number) is { } s
+                    ? $"Uses {s.Power:F0} W, gives the air {Mathf.Max(0, s.IntoAir):F0} W\nSo far {s.Delivered / 3.6e6:F3} kWh" : "");
+            }
             VisualElement outside = devices.Put(new VisualElement(), "block");
             outside.Text("Surroundings", "title");
             outside.Number(-20, 40, 1, apartment.outdoorTemperature, v => $"Outdoors {v:F0} °C", v => { apartment.outdoorTemperature = v; app.ApplySettings(); });
-            Live(outside, () => $"{app.HeatLoss:F0} W lost through walls, windows, floors and ceilings");
+            Live(outside, () => $"{Mathf.Abs(app.HeatLoss):F0} W {(app.HeatLoss < 0 ? "coming in" : "lost")} through walls, windows, floors and ceilings");
 
             rooms.Clear();
             rows.Clear();

@@ -380,5 +380,36 @@ namespace ThermalAirflow.Tests
                 Assert.AreEqual(inside < 0 ? 4 : x, unit.position.x, 1e-3f, "On the side that was clicked");
             }
         }
+
+        // ---- Heated floors ----
+
+        [Test]
+        public void AHeatedFloorFollowsItsRoom()
+        {
+            Apartment a = ApartmentEdit.Apply(SampleApartment.Empty(), e => ApartmentEdit.AddHeatedFloor(e, 0, Vector2.one));
+            Assert.AreEqual(new Rect(0.2f, 0.2f, 3.6f, 3.6f), a.heatedFloors[0].Area);
+            Apartment smaller = ApartmentEdit.Apply(a, e => ApartmentEdit.SlideWall(e, 0, 2, -1));
+            Assert.AreEqual(3, smaller.heatedFloors[0].Area.xMax, 1e-3f, "The wall cuts it off");
+            Apartment moved = ApartmentEdit.Apply(a, e => ApartmentEdit.DragRoom(e, 0, new Vector2(2, 1)));
+            Assert.AreEqual(new Vector2(2.2f, 1.2f), moved.heatedFloors[0].position);
+            StringAssert.Contains("overlap", Assert.Throws<LayoutException>(() =>
+                ApartmentEdit.Apply(a, e => ApartmentEdit.AddHeatedFloor(e, 0, Vector2.one))).Message);
+            StringAssert.Contains("inner corner", Assert.Throws<LayoutException>(() =>
+                ApartmentEdit.Apply(a, e => ApartmentEdit.CutCorner(e, 0, 1, 1, 1))).Message);
+            Apartment loaded = ScenarioFile.Copy(a);
+            Assert.AreEqual(a.heatedFloors[0].Area, loaded.heatedFloors[0].Area);
+        }
+
+        [Test]
+        public void EdgesOfAHeatedFloorCanBeDragged()
+        {
+            var layout = ApartmentLayout.Build(SampleApartment.Empty());
+            var area = new Rect(1, 1, 2, 2);
+            Assert.AreEqual(Vector2Int.zero, ApartmentEdit.EdgesAt(area, new Vector2(2, 2)));
+            Assert.AreEqual(new Vector2Int(1, -1), ApartmentEdit.EdgesAt(area, new Vector2(2.95f, 1.05f)));
+            Assert.AreEqual(new Rect(1, 1, 2.5f, 2), ApartmentEdit.DragArea(layout, area, new Vector2Int(1, 0), new Vector2(0.51f, 1)));
+            Assert.AreEqual(4, ApartmentEdit.DragArea(layout, area, new Vector2Int(1, 0), new Vector2(9, 0)).xMax, 1e-3f, "Up to the wall");
+            Assert.AreEqual(new Rect(2, 0, 2, 2), ApartmentEdit.DragArea(layout, area, Vector2Int.zero, new Vector2(1.5f, -1.5f)));
+        }
     }
 }

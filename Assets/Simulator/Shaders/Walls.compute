@@ -17,21 +17,33 @@ struct Column
     float area;           // m²
     float uValue;         // W/m²K, for windows and doors.
     float ventilation;    // W/m² per °C^1.5 through a tilted window.
-    float unused;
+    int heater;           // Entry in _Heaters plus one, or 0.
+};
+
+struct Heater
+{
+    float watts;          // W per m² of column.
+    float target;         // °C at the thermostat, with full power until 1 °C below it.
+    float hottest;        // °C the surface may reach.
+    int node;             // Where in the floor the heat goes.
+    int4 senseCells;      // The thermostat feels their average.
 };
 
 StructuredBuffer<Column> _Columns;
 // Per construction, NODES + 1 pairs: x = m²K/W between the previous node and this one, y = J/m²K stored here.
 StructuredBuffer<float2> _Constructions;
 RWStructuredBuffer<float> _Nodes;
-RWStructuredBuffer<float2> _FluxOut;     // W leaving the near and the far air cell.
-StructuredBuffer<float2> _Flux;
+// W leaving the near and the far air cell, W of floor heating, and J of floor heating since the start.
+RWStructuredBuffer<float4> _FluxOut;
+StructuredBuffer<float4> _Flux;
+StructuredBuffer<Heater> _Heaters;
 StructuredBuffer<float4> _State;
 RWStructuredBuffer<float4> _StateInPlace;
 StructuredBuffer<uint4> _WallCells;      // Two rows per cell: cell, count, then up to six flux entries.
 int _ColumnCount, _WallCellCount;
 float _DeltaTime, _CellHeat;             // _CellHeat: J/K stored in the air of one cell.
 float4 _FarTemperatures;
+static const float FloorSurface = 0.17;   // m²K/W between a floor and the air, as in Library.Slabs.
 
 [numthreads(64, 1, 1)]
 void SolveColumns(uint3 id : SV_DispatchThreadID)
@@ -49,13 +61,23 @@ void SolveColumns(uint3 id : SV_DispatchThreadID)
     {
         float difference = near - farTemperature;
         float flow = column.area * difference * (column.uValue + column.ventilation * sqrt(abs(difference)));
-        _FluxOut[id.x] = float2(flow, column.farCell >= 0 ? -flow : 0.0);
+        _FluxOut[id.x] = float4(flow, column.farCell >= 0 ? -flow : 0.0, 0.0, 0.0);
         return;
     }
 
     // Backward Euler: a tridiagonal system, eliminated from the room outward.
     int row = column.construction * (NODES + 1);
     int first = int(id.x) * NODES;
+    float heating = 0.0;
+    int heatedNode = -1;
+    if (column.heater > 0)
+    {
+        Heater heater = _Heaters[column.heater - 1];
+        float surface = lerp(near, _Nodes[first], FloorSurface / _Constructions[row].x);
+        float sensed = (_State[heater.senseCells.x].w + _State[heater.senseCells.y].w + _State[heater.senseCells.z].w + _State[heater.senseCells.w].w) / 4.0;
+        heating = heater.watts * saturate(heater.target - sensed) * saturate(heater.hottest - surface);
+        heatedNode = heater.node;
+    }
     float ratio[NODES];
     float value[NODES];
     float previousRatio = 0.0, previousValue = near;
@@ -67,6 +89,7 @@ void SolveColumns(uint3 id : SV_DispatchThreadID)
         if (n == NODES - 1) outer *= farOpen;
         float stored = _Constructions[row + n].y / _DeltaTime;
         float right = stored * _Nodes[first + n] + inner * previousValue;
+        if (n == heatedNode) right += heating;
         float scale = 1.0 / (stored + inner * (1.0 - previousRatio) + outer);
         if (n == NODES - 1) right += outer * farTemperature;
         ratio[n] = outer * scale;
@@ -85,7 +108,8 @@ void SolveColumns(uint3 id : SV_DispatchThreadID)
     float leavingNear = column.area * (near - temperature) / _Constructions[row].x;
     // Heat that reaches the outdoors is gone: it never touches the indoor air again.
     float leavingFar = column.farCell < 0 ? 0.0 : column.area * (farTemperature - last) / _Constructions[row + NODES].x;
-    _FluxOut[id.x] = float2(leavingNear, leavingFar);
+    float heat = heating * column.area;
+    _FluxOut[id.x] = float4(leavingNear, leavingFar, heat, _FluxOut[id.x].w + heat * _DeltaTime);
 }
 
 [numthreads(64, 1, 1)]
@@ -97,7 +121,7 @@ void WarmAir(uint3 id : SV_DispatchThreadID)
     float leaving = 0.0;
     [loop] for (uint i = 0; i < a.y; i++)
     {
-        float2 flux = _Flux[entries[i] >> 1];
+        float2 flux = _Flux[entries[i] >> 1].xy;
         leaving += (entries[i] & 1u) == 0u ? flux.x : flux.y;
     }
     float4 state = _StateInPlace[a.x];

@@ -12,6 +12,8 @@ namespace ThermalAirflow
         public readonly float[] Resistance = new float[Nodes + 1];
         /// <summary>J/m²K stored at each node.</summary>
         public readonly float[] Capacity = new float[Nodes];
+        /// <summary>The lowest node of the layer next to the room, where floor heating lies.</summary>
+        public readonly int HeatedNode;
 
         public WallModel(WallType wall)
         {
@@ -32,6 +34,7 @@ namespace ThermalAirflow
                 share[slowest]++;
             }
 
+            HeatedNode = share[0] - 1;
             int node = 0;
             float carried = wall.NearSurface;
             for (int i = 0; i < layers.Length; i++)
@@ -47,14 +50,15 @@ namespace ThermalAirflow
             Resistance[Nodes] = carried + wall.FarSurface;
         }
 
-        /// <summary>Node temperatures once a wall between two steady temperatures has settled.</summary>
-        public IEnumerable<float> Steady(float near, float far)
+        /// <summary>Node temperatures once a wall between two steady temperatures has settled, with W/m² of floor heating.</summary>
+        public IEnumerable<float> Steady(float near, float far, float heating = 0)
         {
-            float total = Resistance.Sum(), passed = 0;
+            float total = Resistance.Sum(), passed = 0, above = Resistance.Take(HeatedNode + 1).Sum();
             for (int i = 0; i < Nodes; i++)
             {
                 passed += Resistance[i];
-                yield return near + (far - near) * passed / total;
+                float warmer = heating * System.Math.Min(passed, above) * (total - System.Math.Max(passed, above)) / total;
+                yield return near + (far - near) * passed / total + warmer;
             }
         }
     }

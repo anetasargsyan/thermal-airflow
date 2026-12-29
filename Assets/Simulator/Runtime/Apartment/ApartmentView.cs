@@ -12,6 +12,7 @@ namespace ThermalAirflow
         public PartsCatalog catalog;
         readonly List<Mesh> meshes = new();
         readonly List<GameObject> ceilings = new();
+        Material coil;
 
         public IReadOnlyList<LayoutRoom> Layout { get; private set; }
 
@@ -50,6 +51,11 @@ namespace ThermalAirflow
                 float width = alongX ? source.size.x : source.size.z, depth = alongX ? source.size.z : source.size.x;
                 Device("Device_Panel_Radiator", source.name, middle - facing * depth / 2, facing,
                     new Vector3(width / 1f, source.size.y / 0.6f, depth / 0.1f));
+            }
+            foreach (HeatedFloor floor in apartment.heatedFloors)
+            {
+                if (coil == null) coil = new Material(catalog.floor) { name = "Heating coil", mainTexture = null, color = new Color(0.75f, 0.1f, 0.08f) };
+                MeshObject(floor.name, transform, ApartmentMeshes.Coil(floor.Area), coil);
             }
             ShowCeilings(showCeilings);
         }
@@ -104,7 +110,11 @@ namespace ThermalAirflow
             ceilings.Clear();
         }
 
-        void OnDestroy() => Clear();
+        void OnDestroy()
+        {
+            Clear();
+            if (coil != null) Remove(coil);
+        }
 
         static void Remove(Object target)
         {

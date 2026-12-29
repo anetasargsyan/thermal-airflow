@@ -58,6 +58,49 @@ namespace ThermalAirflow
             return Finish(vertices, uvs, triangles);
         }
 
+        /// <summary>A pipe laid back and forth inside a rectangle, drawn as a flat band just above the floor.</summary>
+        public static Mesh Coil(Rect area, float spacing = 0.2f, float width = 0.025f, float height = 0.005f)
+        {
+            // Runs go along the longer side, so there are fewer turns.
+            bool alongX = area.width >= area.height;
+            float length = Mathf.Max(area.width, area.height), across = Mathf.Min(area.width, area.height);
+            int runs = Mathf.Max(2, Mathf.RoundToInt(across / spacing));
+            float step = across / runs, bend = step / 2;
+            var path = new List<Vector2>();
+            for (int i = 0; i < runs; i++)
+            {
+                float y = step * (i + 0.5f);
+                bool forward = i % 2 == 0;
+                path.Add(new Vector2(forward ? bend : length - bend, y));
+                path.Add(new Vector2(forward ? length - bend : bend, y));
+                if (i == runs - 1) break;
+                for (int k = 1; k < 6; k++)
+                {
+                    float angle = Mathf.PI * k / 6;
+                    path.Add(new Vector2((forward ? length - bend : bend) + (forward ? 1 : -1) * Mathf.Sin(angle) * bend, y + bend - Mathf.Cos(angle) * bend));
+                }
+            }
+            var vertices = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var triangles = new List<int>();
+            for (int i = 0; i < path.Count; i++)
+            {
+                Vector2 way = (path[Mathf.Min(i + 1, path.Count - 1)] - path[Mathf.Max(i - 1, 0)]).normalized;
+                Vector2 side = new Vector2(-way.y, way.x) * width / 2;
+                foreach (Vector2 p in new[] { path[i] + side, path[i] - side })
+                {
+                    Vector2 q = area.position + (alongX ? p : new Vector2(p.y, p.x));
+                    vertices.Add(new Vector3(q.x, height, q.y));
+                    uvs.Add(q);
+                }
+                if (i == 0) continue;
+                int n = i * 2;
+                int[] quad = alongX ? new[] { n - 2, n, n - 1, n - 1, n, n + 1 } : new[] { n - 2, n - 1, n, n - 1, n + 1, n };
+                triangles.AddRange(quad);
+            }
+            return Finish(vertices, uvs, triangles);
+        }
+
         static Mesh Finish(List<Vector3> vertices, List<Vector2> uvs, List<int> triangles)
         {
             var mesh = new Mesh();

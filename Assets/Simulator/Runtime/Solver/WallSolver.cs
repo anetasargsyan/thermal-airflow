@@ -14,14 +14,26 @@ namespace ThermalAirflow
         struct Column
         {
             public int RoomCell, FarCell, Construction, FarSide;
-            public float Area, UValue, Ventilation, Unused;
+            public float Area, UValue, Ventilation;
+            public int Heater;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct Heater
+        {
+            public float Watts, Target, Hottest;
+            public int Node, Sense0, Sense1, Sense2, Sense3;
         }
 
         readonly ComputeShader shader;
         readonly GridBuffers buffers;
         readonly Column[] columns;
         readonly int[] columnSurface;
-        readonly ComputeBuffer columnBuffer, constructions, nodes, flux, wallCells;
+        readonly ComputeBuffer columnBuffer, constructions, nodes, flux, wallCells, heaterBuffer;
+        readonly Apartment apartment;
+        readonly Heater[] heaters;
+        /// <summary>m² of heated rectangle for each m² of heated column, because cells don't end where the rectangle does.</summary>
+        readonly float[] heaterScale;
         readonly int solve, warm, wallCellCount;
         Vector4 farTemperatures;
 
@@ -29,6 +41,7 @@ namespace ThermalAirflow
         {
             this.shader = shader;
             this.buffers = buffers;
+            this.apartment = apartment;
             solve = shader.FindKernel("SolveColumns");
             warm = shader.FindKernel("WarmAir");
             SetTemperatures(apartment);
@@ -90,6 +103,42 @@ namespace ThermalAirflow
                 built.Add(column);
                 surfaces.Add(face.Surface);
             }
+            heaters = new Heater[apartment.heatedFloors.Count];
+            heaterScale = new float[heaters.Length];
+            for (int h = 0; h < heaters.Length; h++)
+            {
+                HeatedFloor floor = apartment.heatedFloors[h];
+                float heated = 0;
+                int found = 0, first = 0;
+                for (int i = 0; i < built.Count; i++)
+                {
+                    Column column = built[i];
+                    if (!grid.Surfaces[surfaces[i]].IsFloor || column.Heater > 0 || !floor.Covers(CentreOf(grid, column.RoomCell))) continue;
+                    if (found++ == 0) first = column.RoomCell;
+                    column.Heater = h + 1;
+                    built[i] = column;
+                    heated += column.Area;
+                    heaters[h].Node = models[column.Construction].HeatedNode;
+                }
+                if (found == 0) continue;
+                // Floor under furniture has no column and gets no heat, as installers leave it out too.
+                int cells = 0;
+                for (int z = 0; z < grid.Size.z; z++)
+                for (int x = 0; x < grid.Size.x; x++)
+                    if (floor.Covers(grid.Centre(x, 0, z))) cells++;
+                heaterScale[h] = floor.size.x * floor.size.y * found / cells / heated;
+                Rect area = floor.Area;
+                // A little inside, because the rectangle may reach the walls.
+                Vector2 inset = Vector2.Min(Vector2.one * 0.3f, area.size / 4);
+                (area.min, area.max) = (area.min + inset, area.max - inset);
+                heaters[h].Sense0 = HeatedFloor.SensorCell(grid, area.min, first);
+                heaters[h].Sense1 = HeatedFloor.SensorCell(grid, new Vector2(area.xMax, area.yMin), first);
+                heaters[h].Sense2 = HeatedFloor.SensorCell(grid, new Vector2(area.xMin, area.yMax), first);
+                heaters[h].Sense3 = HeatedFloor.SensorCell(grid, area.max, first);
+            }
+            heaterBuffer = new ComputeBuffer(Mathf.Max(1, heaters.Length), 32);
+            ApplySettings();
+
             columns = built.ToArray();
             columnSurface = surfaces.ToArray();
 
@@ -98,9 +147,8 @@ namespace ThermalAirflow
                 .Select(i => new Vector2(m.Resistance[i], i < WallModel.Nodes ? m.Capacity[i] : 0))).ToArray(), 8);
             nodes = Filled(columns.SelectMany(c => c.Construction < 0
                 ? new float[WallModel.Nodes]
-                : models[c.Construction].Steady(apartment.startTemperature,
-                    c.FarSide >= 0 ? farTemperatures[c.FarSide] : apartment.startTemperature)).ToArray(), 4);
-            flux = Filled(new Vector2[Mathf.Max(1, columns.Length)], 8);
+                : StartOf(c, models[c.Construction])).ToArray(), 4);
+            flux = Filled(new Vector4[Mathf.Max(1, columns.Length)], 16);
 
             var entries = new Dictionary<int, List<uint>>();
             void AddEntry(int cell, int column, uint side)
@@ -125,6 +173,38 @@ namespace ThermalAirflow
             }
             wallCells = new ComputeBuffer(packed.Length / 4, 16);
             wallCells.SetData(packed);
+        }
+
+        IEnumerable<float> StartOf(Column column, WallModel model)
+        {
+            float near = apartment.startTemperature, far = column.FarSide >= 0 ? farTemperatures[column.FarSide] : near, watts = 0;
+            if (column.Heater > 0 && apartment.heatedFloors[column.Heater - 1].warmAtStart)
+            {
+                Heater heater = heaters[column.Heater - 1];
+                float total = model.Resistance.Sum(), below = model.Resistance.Skip(model.HeatedNode + 1).Sum();
+                // The surface is this much warmer than the air for each W/m², on top of what the space below does to it.
+                float perWatt = Library.Slabs[0].NearSurface * below / total;
+                float surface = near + (far - near) * Library.Slabs[0].NearSurface / total;
+                watts = Mathf.Min(heater.Watts * Mathf.Clamp01(heater.Target - near), Mathf.Max(0, heater.Hottest - 0.5f - surface) / perWatt);
+            }
+            return model.Steady(near, far, watts);
+        }
+
+        static Vector3 CentreOf(VoxelGrid grid, int cell) =>
+            grid.Centre(cell % grid.Size.x, cell / grid.Size.x % grid.Size.y, cell / (grid.Size.x * grid.Size.y));
+
+        /// <summary>Takes changed switches, targets and power of heated floors. Rectangles need a new grid.</summary>
+        public void ApplySettings()
+        {
+            SetTemperatures(apartment);
+            for (int h = 0; h < heaters.Length; h++)
+            {
+                HeatedFloor floor = apartment.heatedFloors[h];
+                heaters[h].Watts = floor.on ? floor.wattsPerSquareMetre * heaterScale[h] : 0;
+                heaters[h].Target = floor.target;
+                heaters[h].Hottest = floor.hottest;
+            }
+            if (heaters.Length > 0) heaterBuffer.SetData(heaters);
         }
 
         static ComputeBuffer Filled<T>(T[] data, int stride) where T : struct
@@ -174,6 +254,7 @@ namespace ThermalAirflow
             shader.SetBuffer(solve, "_Nodes", nodes);
             shader.SetBuffer(solve, "_State", buffers.State);
             shader.SetBuffer(solve, "_FluxOut", flux);
+            shader.SetBuffer(solve, "_Heaters", heaterBuffer);
             shader.Dispatch(solve, (columns.Length + 63) / 64, 1, 1);
         }
 
@@ -181,20 +262,45 @@ namespace ThermalAirflow
         /// Heat leaving the indoor air through each surface in W, in the order of the grid's surface list. Heat that
         /// passes from one room to another through a shared wall counts as net loss only while the wall stores it.
         /// </summary>
-        float[] PerSurface(Vector2[] values)
+        float[] PerSurface(Vector4[] values)
         {
             var result = new float[buffers.Grid.Surfaces.Count];
             for (int i = 0; i < columns.Length; i++) result[columnSurface[i]] += values[i].x + values[i].y;
             return result;
         }
 
-        public void RequestLosses(Action<float[]> done) => AsyncGPUReadback.Request(flux, r =>
-            done(r.hasError ? null : PerSurface(r.GetData<Vector2>().ToArray())));
+        HeatedFloorStatus[] PerFloor(Vector4[] values)
+        {
+            var result = new HeatedFloorStatus[heaters.Length];
+            for (int i = 0; i < columns.Length; i++)
+            {
+                int h = columns[i].Heater - 1;
+                if (h < 0) continue;
+                result[h].Power += values[i].z;
+                result[h].Delivered += values[i].w;
+                result[h].IntoAir -= values[i].x;
+            }
+            return result;
+        }
+
+        public void RequestLosses(Action<float[], HeatedFloorStatus[]> done) => AsyncGPUReadback.Request(flux, r =>
+        {
+            Vector4[] values = r.hasError ? null : r.GetData<Vector4>().ToArray();
+            done(values == null ? null : PerSurface(values), values == null ? null : PerFloor(values));
+        });
+
+        /// <summary>Waits for the GPU. For tests in the Editor.</summary>
+        public HeatedFloorStatus[] ReadFloors()
+        {
+            var values = new Vector4[Mathf.Max(1, columns.Length)];
+            flux.GetData(values);
+            return PerFloor(values);
+        }
 
         /// <summary>Waits for the GPU. For tests in the Editor.</summary>
         public float[] ReadLosses()
         {
-            var values = new Vector2[Mathf.Max(1, columns.Length)];
+            var values = new Vector4[Mathf.Max(1, columns.Length)];
             flux.GetData(values);
             return PerSurface(values);
         }
@@ -202,7 +308,7 @@ namespace ThermalAirflow
         /// <summary>Heat entering one room's air from its surroundings, in W. Waits for the GPU.</summary>
         public float ReadHeatIntoZone(int zone)
         {
-            var values = new Vector2[Mathf.Max(1, columns.Length)];
+            var values = new Vector4[Mathf.Max(1, columns.Length)];
             flux.GetData(values);
             float sum = 0;
             for (int i = 0; i < columns.Length; i++)
@@ -220,6 +326,7 @@ namespace ThermalAirflow
             nodes.Release();
             flux.Release();
             wallCells.Release();
+            heaterBuffer.Release();
         }
     }
 }

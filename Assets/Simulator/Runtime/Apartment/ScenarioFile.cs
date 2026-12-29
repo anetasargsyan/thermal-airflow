@@ -94,6 +94,7 @@ namespace ThermalAirflow
             Many(a.airConditioners, "air conditioners");
             Many(a.heatSources, "heaters");
             Many(a.sensors, "sensors");
+            Many(a.heatedFloors, "heated floors");
             Number(a.startTemperature, -50, 60, "The starting temperature");
             Number(a.outdoorTemperature, -50, 60, "The outdoor temperature");
             Number(a.neighbourTemperature, -50, 60, "The neighbours' temperature");
@@ -164,6 +165,15 @@ namespace ThermalAirflow
                 Number(source.response, 0, 7200, $"The response time of {source.name}");
             }
             foreach (Sensor sensor in a.sensors) Place(sensor.position, sensor.name);
+            foreach (HeatedFloor floor in a.heatedFloors)
+            {
+                Place(new Vector3(floor.position.x, 0, floor.position.y), floor.name);
+                Number(floor.size.x, 0.1f, MostMetres, $"The size of {floor.name}");
+                Number(floor.size.y, 0.1f, MostMetres, $"The size of {floor.name}");
+                Number(floor.wattsPerSquareMetre, 0, 1000, $"The power of {floor.name}");
+                Number(floor.target, -50, 60, $"The target of {floor.name}");
+                Number(floor.hottest, 0, 100, $"The highest temperature of {floor.name}");
+            }
         }
 
         static void Known(Func<object> find)

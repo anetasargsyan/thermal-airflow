@@ -22,6 +22,7 @@ namespace ThermalAirflow
         Vector3 pressed, dragFrom, dragTo;
         bool pressing, dragging, sliding, plan;
         float slideFrom, slideTo;
+        Vector2Int edges;
         /// <summary>Where a wall was clicked last, on the side the user looked at. New things go near it.</summary>
         Vector3? clicked;
         readonly PlanTool planTool;
@@ -115,7 +116,7 @@ namespace ThermalAirflow
             foreach (object thing in ApartmentEdit.Things(a))
                 Item(Name(thing), now.Kind == SelectionKind.Thing && now.Thing == index, Selection.OfThing(index++));
 
-            left.Pick("Add", new[] { "Choose...", "Furniture", "Fan", "Air conditioner", "Radiator", "Electric heater", "Sensor" }, 0, i => { if (i > 0) AddThing(i, null); });
+            left.Pick("Add", new[] { "Choose...", "Furniture", "Fan", "Air conditioner", "Radiator", "Electric heater", "Sensor", "Heated floor" }, 0, i => { if (i > 0) AddThing(i, null); });
             left.Text("Scenario", "quiet");
             left.TextInput("Name", a.name, name => Session.Do(x => x.name = name.Trim() == "" ? "Apartment" : name.Trim()));
             VisualElement files = left.Put(new VisualElement(), "group");
@@ -193,7 +194,7 @@ namespace ThermalAirflow
         static string Name(object thing) => thing switch
         {
             Furniture item => item.name, Fan fan => fan.name, AirConditioner unit => unit.name, HeatSource source => source.name,
-            Sensor sensor => $"Sensor: {sensor.name}", _ => ""
+            Sensor sensor => $"Sensor: {sensor.name}", HeatedFloor floor => floor.name, _ => ""
         };
 
         /// <param name="wall">Where to hang it, or null for the middle of the room.</param>
@@ -227,6 +228,7 @@ namespace ThermalAirflow
                         a.heatSources.Add(source);
                         added = source;
                         break;
+                    case 7: added = ApartmentEdit.AddHeatedFloor(a, home, middle); break;
                     case 6: a.sensors.Add((Sensor)(added = new Sensor { name = $"Sensor {a.sensors.Count + 1}", position = at + Vector3.up * 1.2f })); break;
                 }
             });
@@ -468,13 +470,27 @@ namespace ThermalAirflow
                     right.Field("Target (°C)", source.target, v => Set<HeatSource>(x => x.target = Mathf.Clamp(v, 5, 40)));
                     Place();
                     break;
+                case HeatedFloor floor:
+                    right.TextInput("Name", floor.name, v => Set<HeatedFloor>(x => x.name = v));
+                    right.Switch("On", floor.on, v => Set<HeatedFloor>(x => x.on = v));
+                    right.Switch("Already warm at the start", floor.warmAtStart, v => Set<HeatedFloor>(x => x.warmAtStart = v));
+                    right.Field("Power (W/m²)", floor.wattsPerSquareMetre, v => Set<HeatedFloor>(x => x.wattsPerSquareMetre = Mathf.Clamp(v, 0, 300)));
+                    right.Field("Target (°C)", floor.target, v => Set<HeatedFloor>(x => x.target = Mathf.Clamp(v, 5, 40)));
+                    right.Field("Hottest surface (°C)", floor.hottest, v => Set<HeatedFloor>(x => x.hottest = Mathf.Clamp(v, 15, 45)));
+                    right.Field("Size x (m)", floor.size.x, v => Set<HeatedFloor>(x => x.size.x = Mathf.Clamp(v, HeatedFloor.Smallest, 100)));
+                    right.Field("Size z (m)", floor.size.y, v => Set<HeatedFloor>(x => x.size.y = Mathf.Clamp(v, HeatedFloor.Smallest, 100)));
+                    Place();
+                    int home = ApartmentEdit.RoomAt(app.Layout, floor.Area.center);
+                    right.Text($"{floor.size.x * floor.size.y:F1} m², up to {floor.size.x * floor.size.y * floor.wattsPerSquareMetre:F0} W. Drag its middle to move it and its edges to resize it." + (floor.warmAtStart ? "" : " It takes an hour or two to warm up.") +
+                               (home >= 0 && Session.Apartment.rooms[home].floor == "F1" ? " This floor isn't insulated, so part of the heat goes down." : ""), "quiet", "block");
+                    break;
                 case Sensor sensor:
                     right.TextInput("Name", sensor.name, v => Set<Sensor>(x => x.name = v));
                     right.Field("Height (m)", sensor.position.y, v => Set<Sensor>(x => x.position.y = Mathf.Clamp(v, 0, 10)));
                     Place();
                     break;
             }
-            if (thing is Fan or Furniture or HeatSource) right.Press("Turn a quarter", () => Session.DoThing((_, x) => ApartmentEdit.Turn(x)));
+            if (thing is Fan or Furniture or HeatSource or HeatedFloor) right.Press("Turn a quarter", () => Session.DoThing((_, x) => ApartmentEdit.Turn(x)));
             right.Press("Remove", () => Session.DoThing(ApartmentEdit.Remove));
         }
 
@@ -535,6 +551,7 @@ namespace ThermalAirflow
                 Selection hit = ApartmentPicker.Pick(Session.Apartment, app.Layout, ray, Session.Selected);
                 dragging = thing != null && hit.Kind == SelectionKind.Thing && hit.Thing == Session.Selected.Thing && OnLevel(ray, ApartmentEdit.Middle(thing).y, out dragFrom);
                 dragTo = dragFrom;
+                if (thing is HeatedFloor held) edges = ApartmentEdit.EdgesAt(held.Area, new Vector2(dragFrom.x, dragFrom.z));
                 sliding = hit.Kind == SelectionKind.Piece && hit.Equals(Session.Selected) && Opening != null && AlongWall(ray, out slideFrom);
                 slideTo = slideFrom;
             }
@@ -552,10 +569,13 @@ namespace ThermalAirflow
                 to = Mathf.Clamp(Mathf.Round((start + slideTo - slideFrom) / Snap) * Snap, least, most);
                 by = new Vector3(wall.Direction.x, 0, wall.Direction.y) * (to - start);
             }
+            Rect? area = dragging && Session.SelectedThing is HeatedFloor heated
+                ? ApartmentEdit.DragArea(app.Layout, heated.Area, edges, new Vector2(by.x, by.z)) : null;
             if (pressing && Input.GetMouseButtonUp(0))
             {
                 bool click = (mouse - pressed).magnitude < ClickPixels;
-                if (dragging && !click) Drop(by);
+                if (dragging && !click && area is { } dropped) Session.DoThing((_, thing) => ((HeatedFloor)thing).Area = dropped);
+                else if (dragging && !click) Drop(by);
                 else if (sliding && !click) Session.Do(a => ApartmentEdit.MoveOpening(a, s.Room, s.Side, s.Piece, to));
                 else if (click && !overPanel)
                 {
@@ -565,7 +585,8 @@ namespace ThermalAirflow
                 pressing = dragging = sliding = false;
             }
 
-            DrawSelected(dragging || sliding ? Matrix4x4.Translate(by) : Matrix4x4.identity);
+            if (area is { } shown && dragging) DrawBoxes(ApartmentPicker.Handles(shown), Matrix4x4.identity);
+            else DrawSelected(dragging || sliding ? Matrix4x4.Translate(by) : Matrix4x4.identity);
             return dragging || sliding;
         }
 
@@ -592,10 +613,12 @@ namespace ThermalAirflow
             return hit;
         }
 
-        void DrawSelected(Matrix4x4 shift)
+        void DrawSelected(Matrix4x4 shift) => DrawBoxes(ApartmentPicker.Boxes(Session.Apartment, app.Layout, Session.Selected), shift);
+
+        void DrawBoxes(IEnumerable<Matrix4x4> boxes, Matrix4x4 shift)
         {
             var settings = new RenderParams(highlight) { shadowCastingMode = ShadowCastingMode.Off };
-            foreach (Matrix4x4 box in ApartmentPicker.Boxes(Session.Apartment, app.Layout, Session.Selected))
+            foreach (Matrix4x4 box in boxes)
                 Graphics.RenderMesh(settings, cube, 0, shift * box);
         }
 

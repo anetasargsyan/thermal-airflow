@@ -201,5 +201,76 @@ namespace ThermalAirflow.Tests
             Assert.AreEqual(89, closed, 1);
             Assert.AreEqual(1428, tilted - closed, 20);
         }
+
+        // ---- Heated floors ----
+
+        static Apartment WithHeatedFloor(string slab, float watts = 100)
+        {
+            Apartment apartment = TestRun.Insulated(TestRun.Box("Room", 0, 4, 3));
+            apartment.rooms[0].floor = slab;
+            apartment.heatedFloors.Add(new HeatedFloor
+                { position = new Vector2(1, 0.5f), size = new Vector2(2, 1.5f), wattsPerSquareMetre = watts, target = 30, hottest = 90 });
+            return apartment;
+        }
+
+        [Test]
+        public void AHeatedFloorSplitsItsHeatByResistance([Values("F1", "F2")] string slab, [Values(0.1f, 0.2f)] float cell)
+        {
+            using var test = new WallsOnly(WithHeatedFloor(slab), cell);
+            for (int i = 0; i < 100; i++) test.Walls.SolveColumns(3600);
+            HeatedFloorStatus floor = test.Walls.ReadFloors()[0];
+            var model = new WallModel(Library.Slab(slab));
+            // Both sides of the floor are at 20 °C here, so only the resistances decide.
+            float up = model.Resistance.Take(model.HeatedNode + 1).Sum(), down = model.Resistance.Skip(model.HeatedNode + 1).Sum();
+            Assert.AreEqual(300, floor.Power, 0.5f);
+            Assert.AreEqual(300 * 360000d, floor.Delivered, 300 * 360);
+            Assert.AreEqual(300 * down / (up + down), floor.IntoAir, 2);
+            TestContext.WriteLine($"{slab}: {floor.IntoAir:F0} of 300 W goes up");
+        }
+
+        [Test]
+        public void AHeatedFloorStopsAtItsLimits()
+        {
+            Apartment apartment = WithHeatedFloor("F2", 300);
+            HeatedFloor floor = apartment.heatedFloors[0];
+            floor.hottest = 29;
+            using var test = new WallsOnly(apartment, 0.1f);
+            for (int i = 0; i < 2000; i++) test.Walls.SolveColumns(60);
+            float limited = test.Walls.ReadFloors()[0].IntoAir;
+            Assert.LessOrEqual(limited / floor.Area.size.x / floor.Area.size.y, 9 / 0.17f + 1, "The surface stays below 29 °C");
+            Assert.Greater(limited / floor.Area.size.x / floor.Area.size.y, 7.8f / 0.17f);
+            floor.target = 18;
+            test.Walls.ApplySettings();
+            test.Walls.SolveColumns(60);
+            Assert.AreEqual(0, test.Walls.ReadFloors()[0].Power, "The room is warm enough");
+        }
+
+        [Test]
+        public void AWarmStartIsWhereAColdOneEnds()
+        {
+            float IntoAir(bool warm, int hours, float hottest)
+            {
+                Apartment apartment = WithHeatedFloor("F1");
+                apartment.unheatedTemperature = 8;
+                (apartment.heatedFloors[0].warmAtStart, apartment.heatedFloors[0].hottest) = (warm, hottest);
+                using var test = new WallsOnly(apartment, 0.2f);
+                test.Walls.SolveColumns(1);
+                for (int i = 0; i < hours * 60; i++) test.Walls.SolveColumns(60);
+                return test.Walls.ReadFloors()[0].IntoAir;
+            }
+            Assert.AreEqual(IntoAir(false, 200, 90), IntoAir(true, 0, 90), 2);
+            Assert.AreEqual(IntoAir(false, 200, 22), IntoAir(true, 0, 22), 10, "At the surface limit");
+        }
+
+        [Test]
+        public void AHeatedFloorWarmsTheRoom()
+        {
+            using var run = new TestRun(WithHeatedFloor("F2", 200), 0.2f);
+            Assert.AreEqual(0, run.Advance(120).Invalid);
+            HeatedFloorStatus floor = run.Walls.ReadFloors()[0];
+            Assert.Greater(floor.IntoAir, 100);
+            Assert.Greater(run.Temperature(new Vector3(2, 1.3f, 1.5f)), 20.1f);
+            TestContext.WriteLine($"{floor.IntoAir:F0} of {floor.Power:F0} W, air at {run.Temperature(new Vector3(2, 1.3f, 1.5f)):F1} °C");
+        }
     }
 }

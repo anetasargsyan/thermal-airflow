@@ -94,6 +94,9 @@ namespace ThermalAirflow
             }
         }
 
+        HeatedFloorStatus[] floors = Array.Empty<HeatedFloorStatus>();
+        public HeatedFloorStatus? HeatedFloor(int index) => index < floors.Length ? floors[index] : null;
+
         public DeviceStatus? Device(int index) => index < status.Length ? status[index] : null;
 
         public string Status
@@ -272,9 +275,16 @@ namespace ThermalAirflow
                 StartCase();
             }
             current.Measurements.Request(new List<Vector3>(), current.Time, r => { result.Rooms = r?.Rooms; Done(r != null); });
-            current.Devices.RequestStatus(r => { if (r != null) result.Delivered = r.Sum(d => (double)d.Delivered); Done(r != null); });
-            current.Walls.RequestLosses(r => { if (r != null) result.HeatLoss = r.Sum(); Done(r != null); });
+            current.Devices.RequestStatus(r => { if (r != null) result.Delivered += r.Sum(d => (double)d.Delivered); Done(r != null); });
+            current.Walls.RequestLosses((r, heated) =>
+            {
+                if (r != null) (result.HeatLoss, result.Delivered) = (Lost(r, heated), result.Delivered + heated.Sum(f => f.Delivered));
+                Done(r != null);
+            });
         }
+
+        /// <summary>What leaves the air, without the heat that heated floors give it.</summary>
+        static float Lost(float[] surfaces, HeatedFloorStatus[] heated) => surfaces.Sum() + heated.Sum(f => f.IntoAir);
 
         public void SetCellSize(float size)
         {
@@ -298,6 +308,7 @@ namespace ThermalAirflow
             simulation?.Dispose();
             simulation = null;
             status = Array.Empty<DeviceStatus>();
+            floors = Array.Empty<HeatedFloorStatus>();
             Problem = null;
             Latest = null;
             ProbeReading = null;
@@ -401,10 +412,10 @@ namespace ThermalAirflow
             if (!lossPending && Time.frameCount % 30 == 0)
             {
                 lossPending = true;
-                simulation.Walls.RequestLosses(losses =>
+                simulation.Walls.RequestLosses((losses, heated) =>
                 {
                     lossPending = false;
-                    if (losses != null && simulation == current) HeatLoss = losses.Sum();
+                    if (losses != null && simulation == current) (HeatLoss, floors) = (Lost(losses, heated), heated);
                 });
             }
             if (!readingPending && Time.frameCount % 6 == 0) Measure(current);

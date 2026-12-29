@@ -100,6 +100,7 @@ namespace ThermalAirflow
         public List<AirConditioner> airConditioners = new();
         public List<HeatSource> heatSources = new();
         public List<Sensor> sensors = new();
+        public List<HeatedFloor> heatedFloors = new();
         /// <summary>°C.</summary>
         public float startTemperature = 20, outdoorTemperature = 0, neighbourTemperature = 20, unheatedTemperature = 8;
         /// <summary>Air that leaks in through gaps, as room volumes per hour. Only its heat is simulated.</summary>

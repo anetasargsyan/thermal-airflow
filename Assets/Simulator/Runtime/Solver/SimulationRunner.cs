@@ -59,7 +59,7 @@ namespace ThermalAirflow
         {
             devices.ApplySettings();
             solver.SetFaces(devices.Faces());
-            walls.SetTemperatures(apartment);
+            walls.ApplySettings();
             temperature.AirChangesPerHour = apartment.airChangesPerHour;
         }
 

@@ -24,6 +24,7 @@ namespace ThermalAirflow
             Dictionary<Side, string> walls = SharedWalls(copy);
             change(copy);
             Relink(copy, walls);
+            FitHeatedFloors(copy);
             Check(copy);
             return copy;
         }
@@ -360,7 +361,7 @@ namespace ThermalAirflow
         // ---- Things in rooms ----
 
         public static IEnumerable<object> Things(Apartment a) => a.furniture.Cast<object>().Concat(a.fans)
-            .Concat(a.airConditioners).Concat(a.heatSources).Concat(a.sensors);
+            .Concat(a.airConditioners).Concat(a.heatSources).Concat(a.sensors).Concat(a.heatedFloors);
 
         public static void Remove(Apartment a, object thing)
         {
@@ -371,6 +372,7 @@ namespace ThermalAirflow
                 case AirConditioner unit: a.airConditioners.Remove(unit); break;
                 case HeatSource source: a.heatSources.Remove(source); break;
                 case Sensor sensor: a.sensors.Remove(sensor); break;
+                case HeatedFloor floor: a.heatedFloors.Remove(floor); break;
             }
         }
 
@@ -382,6 +384,7 @@ namespace ThermalAirflow
             AirConditioner unit => unit.position + unit.direction.normalized * unit.depth / 2,
             HeatSource source => source.position + source.size / 2,
             Sensor sensor => sensor.position,
+            HeatedFloor floor => new Vector3(floor.Area.center.x, 0, floor.Area.center.y),
             _ => throw new ArgumentException("Not a thing in a room")
         };
 
@@ -394,6 +397,7 @@ namespace ThermalAirflow
                 case AirConditioner unit: unit.position += by; break;
                 case HeatSource source: source.position += by; break;
                 case Sensor sensor: sensor.position += by; break;
+                case HeatedFloor floor: floor.position += Flat(by); break;
             }
         }
 
@@ -411,6 +415,104 @@ namespace ThermalAirflow
             else Move(thing, by);
         }
 
+        // ---- Heated floors ----
+
+        static Rect Outline(LayoutRoom room)
+        {
+            Vector2 low = room.Sides[0].Start, high = low;
+            foreach (LayoutSide side in room.Sides) (low, high) = (Vector2.Min(low, side.Start), Vector2.Max(high, side.Start));
+            return new Rect(low, high - low);
+        }
+
+        /// <summary>A heated floor for a whole room, except along the walls. In a room with an inner corner it is a smaller one.</summary>
+        public static HeatedFloor AddHeatedFloor(Apartment a, int room, Vector2 middle)
+        {
+            LayoutRoom home = ApartmentLayout.Build(a)[room];
+            Rect all = Outline(home);
+            const float edge = 0.2f;
+            var size = new Vector2(1.5f, 1.5f);
+            var floor = new HeatedFloor
+            {
+                Area = home.Sides.Count == 4 && all.width > 1 && all.height > 1
+                    ? new Rect(all.position + Vector2.one * edge, all.size - Vector2.one * 2 * edge) : new Rect(middle - size / 2, size)
+            };
+            a.heatedFloors.Add(floor);
+            return floor;
+        }
+
+        /// <summary>Which edges a point on a rectangle grips: -1, 0 or 1 across x and z. All zero is the middle.</summary>
+        public static Vector2Int EdgesAt(Rect area, Vector2 p)
+        {
+            Vector2Int grip = default;
+            for (int axis = 0; axis < 2; axis++)
+            {
+                float near = Mathf.Min(0.2f, area.size[axis] / 4);
+                grip[axis] = p[axis] < area.min[axis] + near ? -1 : p[axis] > area.max[axis] - near ? 1 : 0;
+            }
+            return grip;
+        }
+
+        /// <summary>The rectangle after dragging it or its edges, kept inside the room under its middle.</summary>
+        public static Rect DragArea(IReadOnlyList<LayoutRoom> layout, Rect area, Vector2Int edges, Vector2 by)
+        {
+            by = new Vector2(Mathf.Round(by.x * 20) / 20, Mathf.Round(by.y * 20) / 20);
+            bool move = edges == Vector2Int.zero;
+            int home = RoomAt(layout, move ? area.center + by : area.center);
+            if (home < 0) return area;
+            Rect room = Outline(layout[home]);
+            Vector2 low = area.min, high = area.max;
+            for (int axis = 0; axis < 2; axis++)
+            {
+                if (move)
+                {
+                    float size = Mathf.Min(high[axis] - low[axis], room.size[axis]);
+                    low[axis] = Mathf.Clamp(low[axis] + by[axis], room.min[axis], room.max[axis] - size);
+                    high[axis] = low[axis] + size;
+                }
+                else if (edges[axis] < 0) low[axis] = Mathf.Clamp(low[axis] + by[axis], room.min[axis], high[axis] - HeatedFloor.Smallest);
+                else if (edges[axis] > 0) high[axis] = Mathf.Clamp(high[axis] + by[axis], low[axis] + HeatedFloor.Smallest, room.max[axis]);
+            }
+            return new Rect(low, high - low);
+        }
+
+        /// <summary>Cuts heated floors off at walls that moved, and refuses what still doesn't fit.</summary>
+        static void FitHeatedFloors(Apartment a)
+        {
+            if (a.heatedFloors.Count == 0) return;
+            List<LayoutRoom> layout = ApartmentLayout.Build(a);
+            foreach (HeatedFloor floor in a.heatedFloors)
+            {
+                int home = RoomAt(layout, floor.Area.center);
+                if (home < 0) throw new LayoutException($"{floor.name} would not be inside a room. Move or remove it first.");
+                Rect room = Outline(layout[home]);
+                Vector2 low = Vector2.Max(floor.Area.min, room.min), high = Vector2.Min(floor.Area.max, room.max);
+                floor.position = new Vector2(Round(low.x), Round(low.y));
+                floor.size = new Vector2(Round(high.x - low.x), Round(high.y - low.y));
+                if (floor.size.x < HeatedFloor.Smallest - 1e-3f || floor.size.y < HeatedFloor.Smallest - 1e-3f)
+                    throw new LayoutException($"{floor.name} must be at least {HeatedFloor.Smallest:F1} m wide.");
+                foreach (LayoutSide side in layout[home].Sides)
+                {
+                    // Only an inner corner can lie inside the rectangle.
+                    Vector2 p = side.Start;
+                    if (p.x > low.x + 0.01f && p.x < high.x - 0.01f && p.y > low.y + 0.01f && p.y < high.y - 0.01f)
+                        throw new LayoutException($"{floor.name} must be a rectangle inside {layout[home].Source.name}. Use two for a room with an inner corner.");
+                    Vector2 q = side.End;
+                    bool alongX = Mathf.Abs(side.Direction.x) > 0.5f;
+                    int across = alongX ? 1 : 0, along = 1 - across;
+                    if (p[across] > low[across] + 0.01f && p[across] < high[across] - 0.01f &&
+                        Mathf.Min(p[along], q[along]) < high[along] - 0.01f && Mathf.Max(p[along], q[along]) > low[along] + 0.01f)
+                        throw new LayoutException($"{floor.name} must be a rectangle inside {layout[home].Source.name}. Use two for a room with an inner corner.");
+                }
+            }
+            for (int i = 0; i < a.heatedFloors.Count; i++)
+                for (int j = i + 1; j < a.heatedFloors.Count; j++)
+                {
+                    Rect one = a.heatedFloors[i].Area, two = a.heatedFloors[j].Area;
+                    Vector2 shared = Vector2.Min(one.max, two.max) - Vector2.Max(one.min, two.min);
+                    if (shared.x > 0.01f && shared.y > 0.01f) throw new LayoutException("Two heated floors would overlap. Make the first one smaller or move it.");
+                }
+        }
+
         /// <summary>Turns a thing by a quarter around its middle.</summary>
         public static void Turn(object thing)
         {
@@ -424,6 +526,10 @@ namespace ThermalAirflow
                 case HeatSource source:
                     source.size = new Vector3(source.size.z, source.size.y, source.size.x);
                     source.position = middle - source.size / 2;
+                    break;
+                case HeatedFloor floor:
+                    floor.size = new Vector2(floor.size.y, floor.size.x);
+                    floor.position = Flat(middle) - floor.size / 2;
                     break;
                 case Fan fan: fan.direction = Quarter(fan.direction); break;
                 case AirConditioner unit: unit.direction = Quarter(unit.direction); break;

@@ -21,6 +21,7 @@ namespace ThermalAirflow
             {
                 case Furniture item: return Upright(item.position, item.size);
                 case HeatSource source: return Upright(source.position, source.size);
+                case HeatedFloor floor: return Flat(floor.Area, 0.01f);
                 case Fan fan: return Upright(new Vector3(fan.position.x - 0.25f, 0, fan.position.z - 0.25f), new Vector3(0.5f, fan.position.y + 0.3f, 0.5f));
                 case AirConditioner unit:
                     Quaternion turn = Quaternion.LookRotation(new Vector3(unit.direction.x, 0, unit.direction.z), Vector3.up);
@@ -28,6 +29,18 @@ namespace ThermalAirflow
                         new Vector3(unit.width, unit.height, unit.depth));
                 default: return Upright(ApartmentEdit.Middle(thing) - Vector3.one * 0.1f, Vector3.one * 0.2f);
             }
+        }
+
+        static Matrix4x4 Flat(Rect area, float height) =>
+            Matrix4x4.TRS(new Vector3(area.x, 0, area.y), Quaternion.identity, new Vector3(area.width, height, area.height));
+
+        /// <summary>A heated floor with a handle at every corner.</summary>
+        public static IEnumerable<Matrix4x4> Handles(Rect area)
+        {
+            yield return Flat(area, 0.01f);
+            const float size = 0.16f;
+            for (int i = 0; i < 4; i++)
+                yield return Flat(new Rect(i % 2 == 0 ? area.xMin : area.xMax - size, i < 2 ? area.yMin : area.yMax - size, size, size), 0.03f);
         }
 
         static bool Hits(Matrix4x4 box, Ray ray, out float distance)
@@ -87,7 +100,10 @@ namespace ThermalAirflow
         {
             if (selected.Kind == SelectionKind.Thing)
             {
-                yield return Box(ApartmentEdit.Things(apartment).ElementAt(selected.Thing));
+                object thing = ApartmentEdit.Things(apartment).ElementAt(selected.Thing);
+                if (thing is HeatedFloor floor)
+                    foreach (Matrix4x4 box in Handles(floor.Area)) yield return box;
+                else yield return Box(thing);
                 yield break;
             }
             if (selected.Kind is not (SelectionKind.Side or SelectionKind.Piece)) yield break;

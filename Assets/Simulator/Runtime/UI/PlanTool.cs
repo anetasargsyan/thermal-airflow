@@ -10,7 +10,7 @@ namespace ThermalAirflow
     /// <summary>Editing on the plan, seen from above: draw rooms on empty ground, and drag walls, windows, rooms and devices.</summary>
     public sealed class PlanTool
     {
-        enum Grip { None, Draw, Wall, Opening, Room, Thing }
+        enum Grip { None, Draw, Wall, Opening, Room, Thing, HeatedFloor }
 
         const float ClickPixels = 5;
         const string NewWall = "E2";
@@ -20,7 +20,8 @@ namespace ThermalAirflow
         readonly Material highlight, window, door;
         readonly Mesh cube;
         Grip grip;
-        Selection held;
+        Selection held, covering;
+        Vector2Int edges;
         Vector3 pressed;
         Vector2 from;
         float start;
@@ -84,7 +85,7 @@ namespace ThermalAirflow
 
             Grip done = grip;
             Stop();
-            if (!dragged) Session.Selected = Clicked(at);
+            if (!dragged) Session.Selected = covering.Kind == SelectionKind.Thing ? covering : Clicked(at);
             else if (!overPanel && change != null && Session.Do(change)) Session.Selected = done == Grip.Draw ? Selection.OfRoom(Session.Apartment.rooms.Count - 1) : held;
             return true;
         }
@@ -92,7 +93,19 @@ namespace ThermalAirflow
         void Hold(Ray ray, Vector2 at)
         {
             held = ApartmentPicker.Pick(Session.Apartment, app.Layout, ray, default);
-            if (held.Kind == SelectionKind.Thing)
+            covering = default;
+            if (held.Kind == SelectionKind.Thing && ApartmentEdit.Things(Session.Apartment).ElementAt(held.Thing) is HeatedFloor floor)
+            {
+                // It can cover a whole room, so it only moves once it is selected. Until then a drag moves the room.
+                if (held.Equals(Session.Selected))
+                {
+                    grip = Grip.HeatedFloor;
+                    edges = ApartmentEdit.EdgesAt(floor.Area, at);
+                    return;
+                }
+                covering = held;
+            }
+            else if (held.Kind == SelectionKind.Thing)
             {
                 grip = Grip.Thing;
                 return;
@@ -101,6 +114,7 @@ namespace ThermalAirflow
             {
                 int piece = PieceAt(room, side, along);
                 LayoutSide wall = app.Layout[room].Sides[side];
+                covering = default;
                 Vector2 spot = wall.Start + wall.Direction * along - wall.Outward * 0.1f;
                 Spot = new Vector3(spot.x, 0, spot.y);
                 Piece source = Session.Apartment.rooms[room].sides[side].pieces[piece];
@@ -179,6 +193,13 @@ namespace ThermalAirflow
                     return (x => ApartmentEdit.MoveOpening(x, held.Room, held.Side, held.Piece, to),
                         Around(low, low + side.Direction * width + side.Outward * side.Pieces.Max(p => p.Wall.Thickness)),
                         $"{to:0.00} m from the corner, {side.Length - to - width:0.00} m on the other side");
+                }
+                case Grip.HeatedFloor:
+                {
+                    var floor = (HeatedFloor)ApartmentEdit.Things(Session.Apartment).ElementAt(held.Thing);
+                    Rect area = ApartmentEdit.DragArea(layout, floor.Area, edges, at - from);
+                    return (x => ((HeatedFloor)ApartmentEdit.Things(x).ElementAt(held.Thing)).Area = area, area,
+                        $"{area.width:0.00} × {area.height:0.00} m, {area.width * area.height:0.0} m²");
                 }
                 case Grip.Room:
                 {
