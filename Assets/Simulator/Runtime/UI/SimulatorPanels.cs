@@ -81,6 +81,7 @@ namespace ThermalAirflow
                 mark((int)AppMode.Edit);
                 SetMode(AppMode.Edit);
                 edit.Begin(SampleApartment.Empty());
+                edit.ShowPlan(true);
             }) { text = "Start new", focusable = false }, "choice");
             start.Put(new Button(BrowserFiles.ShowGuide) { text = "?", tooltip = "How to use the simulator", focusable = false }, "choice", "help");
             simulatePanel = leftPanel.Put(new VisualElement());

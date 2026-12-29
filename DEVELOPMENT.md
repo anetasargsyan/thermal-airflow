@@ -56,6 +56,9 @@ Units are metres, seconds, °C and watts. Fan and AC flow is in m³/h.
 
 - **Edit**: click a room, wall, window or device and type its measurements. The overview shows each side's total length,
   and a selected side shows its pieces. Changes that don't fit are refused with a reason.
+- **Plan** (`PlanTool.cs`, `ApartmentEditPlan.cs`) shows the rooms from above. Dragging there draws rooms and moves walls,
+  windows, rooms and devices. Edges snap to other walls, and rooms that touch share one wall, owned by the longer side. A
+  dragged wall changes only the rooms on both sides of it, unlike a typed length.
 - A wall that gets longer takes the opposite wall and the rooms behind it along. A wider window takes its width from the
   wall beside it.
 - What you have open, including the view and the speed, is kept in the browser and comes back on the next visit. The air

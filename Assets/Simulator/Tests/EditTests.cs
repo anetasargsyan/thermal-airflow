@@ -197,5 +197,132 @@ namespace ThermalAirflow.Tests
                 foreach (Mesh mesh in made) Object.DestroyImmediate(mesh);
             }
         }
+
+        // ---- The plan ----
+
+        static float Wall(string id) => Library.Wall(id).Thickness;
+        static float East(Apartment a, int room) => Layout(a, room).Sides.Max(s => s.Start.x);
+        static float West(Apartment a, int room) => Layout(a, room).Sides.Min(s => s.Start.x);
+
+        [Test]
+        public void ADrawnRoomSharesTheWallItTouches()
+        {
+            float x = 4 + Wall("E2");
+            Apartment a = ApartmentEdit.Apply(SampleApartment.Empty(), e => ApartmentEdit.DrawRoom(e, new Vector2(x + 3, 0.5f), new Vector2(x, 3), "E2"));
+            Assert.AreEqual(2, a.rooms.Count);
+            Assert.AreEqual(7.5f, Layout(a, 1).FloorArea, 1e-3f);
+            Assert.IsTrue(a.rooms[1].sides[0].ownedByOtherRoom, "The shorter side uses the wall that is there");
+            Assert.IsFalse(a.rooms[0].sides[2].ownedByOtherRoom);
+
+            Apartment longer = ApartmentEdit.Apply(SampleApartment.Empty(), e => ApartmentEdit.DrawRoom(e, new Vector2(x, -1), new Vector2(x + 3, 6), "E1"));
+            Assert.IsTrue(longer.rooms[0].sides[2].ownedByOtherRoom, "The longer new wall replaces the old one");
+            Assert.AreEqual("E2", longer.rooms[1].sides[0].pieces[0].wall, "It keeps the thickness of the gap");
+            using var run = new TestRun(longer, 0.2f);
+            Assert.AreEqual(0, run.Advance(1).Invalid);
+        }
+
+        [Test]
+        public void RoomsThatDontFitAreRefused()
+        {
+            float x = 4 + Wall("E2");
+            void Refused(string why, Vector2 from, Vector2 to) => StringAssert.Contains(why, Assert.Throws<LayoutException>(() =>
+                ApartmentEdit.Apply(SampleApartment.Empty(), e => ApartmentEdit.DrawRoom(e, from, to, "E2"))).Message);
+            Refused("only part", new Vector2(x, 2), new Vector2(x + 3, 6));
+            Refused("overlap", new Vector2(2, 2), new Vector2(6, 6));
+            Refused("through each other", new Vector2(x + 0.2f, 0), new Vector2(x + 3, 4));
+            Refused("at least 1", new Vector2(10, 10), new Vector2(10.5f, 14));
+        }
+
+        [TestCase(0.5f)]
+        [TestCase(-0.5f)]
+        public void SlidingAWallMovesOnlyThatWall(float by)
+        {
+            Apartment before = Sample, a = ApartmentEdit.Apply(before, e => ApartmentEdit.SlideWall(e, 0, 2, by));
+            Assert.AreEqual(West(before, 0), West(a, 0), 1e-3f);
+            Assert.AreEqual(East(before, 0) + by, East(a, 0), 1e-3f);
+            for (int room = 1; room < 3; room++)
+            {
+                Assert.AreEqual(West(before, room) + by, West(a, room), 1e-3f, "The rooms behind get smaller");
+                Assert.AreEqual(East(before, room), East(a, room), 1e-3f);
+            }
+            Apartment back = ApartmentEdit.Apply(a, e => ApartmentEdit.SlideWall(e, 0, 2, -by));
+            for (int room = 0; room < 3; room++) Assert.AreEqual(Layout(before, room).FloorArea, Layout(back, room).FloorArea, 1e-2f);
+        }
+
+        [Test]
+        public void AWallThatSlidesAgainstAnotherRoomIsShared()
+        {
+            float x = 4 + Wall("E2");
+            Apartment a = ApartmentEdit.Apply(SampleApartment.Empty(), e => ApartmentEdit.DrawRoom(e, new Vector2(x + 2, 0), new Vector2(x + 5, 4), "E2"));
+            Assert.IsFalse(a.rooms[1].sides[0].ownedByOtherRoom);
+            a = ApartmentEdit.Apply(a, e => ApartmentEdit.SlideWall(e, 1, 0, 2));
+            Assert.AreEqual(1, a.rooms.SelectMany(r => r.sides).Count(s => s.ownedByOtherRoom));
+            Assert.AreEqual(20, Layout(a, 1).FloorArea, 1e-2f);
+        }
+
+        [Test]
+        public void EveryOwnWallCanSlideOutward()
+        {
+            Apartment sample = Sample;
+            for (int room = 0; room < sample.rooms.Count; room++)
+                for (int side = 0; side < sample.rooms[room].sides.Count; side++)
+                {
+                    if (sample.rooms[room].sides[side].ownedByOtherRoom) continue;
+                    LayoutSide old = Layout(sample, room).Sides[side];
+                    try
+                    {
+                        Apartment a = ApartmentEdit.Apply(sample, e => ApartmentEdit.SlideWall(e, room, side, 0.2f));
+                        LayoutSide now = Layout(a, room).Sides[side];
+                        Assert.AreEqual(0.2f, Vector2.Dot(now.Start - old.Start, old.Outward), 1e-3f, $"Room {room}, side {side}");
+                    }
+                    catch (LayoutException e)
+                    {
+                        // Walls of the small rooms end at the main room's wall, which may be too short for them.
+                        StringAssert.IsMatch("longer than the wall|reach into|only part", e.Message);
+                    }
+                }
+        }
+
+        [Test]
+        public void AnInnerCornerSlidesTheRightWay()
+        {
+            Apartment l = ApartmentEdit.Apply(SampleApartment.Empty(), e => ApartmentEdit.CutCorner(e, 0, 1, 1, 1));
+            float area = Layout(l, 0).FloorArea;
+            for (int side = 0; side < 6; side++)
+            {
+                float length = Layout(l, 0).Sides[side].Length;
+                Apartment a = ApartmentEdit.Apply(l, e => ApartmentEdit.SlideWall(e, 0, side, 0.25f));
+                Assert.AreEqual(area + 0.25f * length, Layout(a, 0).FloorArea, 1e-2f, $"Side {side}");
+            }
+        }
+
+        [Test]
+        public void ARoomCanBeDraggedAwayAndBack()
+        {
+            float x = 4 + Wall("E2");
+            Apartment a = ApartmentEdit.Apply(SampleApartment.Empty(), e => ApartmentEdit.DrawRoom(e, new Vector2(x, 0), new Vector2(x + 3, 4), "E2"));
+            Apartment apart = ApartmentEdit.Apply(a, e => ApartmentEdit.DragRoom(e, 1, new Vector2(2, 0)));
+            Assert.IsFalse(apart.rooms.SelectMany(r => r.sides).Any(s => s.ownedByOtherRoom), "Both have their own walls again");
+            Assert.IsTrue(apart.rooms.SelectMany(r => r.sides).SelectMany(s => s.pieces).All(p => p.otherSide == OtherSide.Outdoors));
+            Apartment back = ApartmentEdit.Apply(apart, e => ApartmentEdit.DragRoom(e, 1, new Vector2(-2, 0)));
+            Assert.AreEqual(1, back.rooms.SelectMany(r => r.sides).Count(s => s.ownedByOtherRoom));
+            Assert.AreEqual(a.rooms[1].origin, back.rooms[1].origin);
+        }
+
+        [Test]
+        public void EdgesSnapToWallsBeforeTheGrid()
+        {
+            var layout = ApartmentLayout.Build(SampleApartment.Empty());
+            float outside = 4 + Wall("E2");
+            var beside = ApartmentEdit.PlanLines(layout, 0, 1, 3);
+            Assert.AreEqual(outside, ApartmentEdit.Snap(outside + 0.3f, beside, out bool onLine), 1e-3f, "Closer than a wall's thickness");
+            Assert.IsTrue(onLine);
+            Assert.AreEqual(8.35f, ApartmentEdit.Snap(8.36f, beside, out onLine), 1e-3f);
+            Assert.IsFalse(onLine);
+            var past = ApartmentEdit.PlanLines(layout, 0, 6, 8);
+            Assert.AreEqual(outside + 0.3f, ApartmentEdit.Snap(outside + 0.3f, past, out _), 0.03f, "No wall there to run into");
+            Assert.AreEqual((0, 2), ApartmentEdit.WallAt(layout, new Vector2(outside - 0.05f, 1)) is var (r, s, _) ? (r, s) : (-1, -1));
+            Assert.IsNull(ApartmentEdit.WallAt(layout, new Vector2(2, 2)));
+        }
     }
 }

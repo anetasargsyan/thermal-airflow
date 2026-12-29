@@ -144,8 +144,8 @@ namespace ThermalAirflow
 
         static IEnumerator Wait(AsyncGPUReadbackRequest request)
         {
-            float end = Time.realtimeSinceStartup + TimeoutSeconds;
-            while (!request.done && Time.realtimeSinceStartup < end) yield return null;
+            // Long frames count as short ones: a computer that slept or a hidden tab isn't a failed check.
+            for (float waited = 0; !request.done && waited < TimeoutSeconds; waited += Mathf.Min(Time.unscaledDeltaTime, 0.1f)) yield return null;
         }
 
         bool AllUints(Func<int, uint> expected)

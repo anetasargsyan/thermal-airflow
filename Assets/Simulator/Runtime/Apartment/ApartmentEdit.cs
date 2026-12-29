@@ -10,7 +10,7 @@ namespace ThermalAirflow
     /// stays shared. Use <see cref="Apply"/>, which works on a copy and returns it only if everything still fits.
     /// Rooms, sides and pieces are given by their position in the lists.
     /// </summary>
-    public static class ApartmentEdit
+    public static partial class ApartmentEdit
     {
         /// <summary>Shortest piece of wall in metres.</summary>
         public const float Shortest = 0.05f;
@@ -281,9 +281,7 @@ namespace ThermalAirflow
             float length = s.Length, thickness = Thickness(s);
             Vector2 near = s.Start + s.Outward * thickness, far = s.End + s.Outward * (thickness + depth);
             bool alongX = Mathf.Abs(s.Direction.x) > 0.5f;
-            int number = a.rooms.Count + 1;
-            while (a.rooms.Any(r => r.name == $"Room {number}")) number++;
-            Room added = Rectangle($"Room {number}", Round(alongX ? length : depth), Round(alongX ? depth : length), from.ceilingHeight, wall);
+            Room added = Rectangle(FreeName(a), Round(alongX ? length : depth), Round(alongX ? depth : length), from.ceilingHeight, wall);
             added.origin = Vector2.Min(near, far);
             (added.floor, added.ceiling, added.below, added.above) = (from.floor, from.ceiling, from.below, from.above);
             a.rooms.Add(added);
@@ -362,6 +360,15 @@ namespace ThermalAirflow
                 case HeatSource source: source.position += by; break;
                 case Sensor sensor: sensor.position += by; break;
             }
+        }
+
+        /// <summary>Moves a thing inside its room or to another one. What hangs on a wall goes to the nearest one.</summary>
+        public static void Drop(Apartment a, object thing, Vector3 by)
+        {
+            Vector3 target = Middle(thing) + by;
+            if (RoomAt(ApartmentLayout.Build(a), Flat(target)) < 0) throw new LayoutException("Drop it inside a room.");
+            if (thing is AirConditioner || thing is HeatSource { water: > 0 }) PutOnWall(a, thing, target);
+            else Move(thing, by);
         }
 
         /// <summary>Turns a thing by a quarter around its middle.</summary>

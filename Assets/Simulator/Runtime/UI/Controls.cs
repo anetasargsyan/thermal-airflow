@@ -15,7 +15,8 @@ namespace ThermalAirflow
             return child;
         }
 
-        public static Label Text(this VisualElement parent, string text, params string[] classes) => parent.Put(new Label(text), classes);
+        /// <summary>Text lets clicks through, because labels in the view lie on top of the walls they describe.</summary>
+        public static Label Text(this VisualElement parent, string text, params string[] classes) => parent.Put(new Label(text) { pickingMode = PickingMode.Ignore }, classes);
 
         /// <summary>A row of buttons of which one is chosen. Returns a function that marks another one.</summary>
         public static Action<int> Choice(this VisualElement parent, string[] names, int selected, Action<int> chosen)

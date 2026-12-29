@@ -20,7 +20,8 @@ namespace ThermalAirflow
         readonly Mesh cube;
         readonly ScenarioStore store;
         Vector3 pressed, dragFrom, dragTo;
-        bool pressing, dragging;
+        bool pressing, dragging, plan;
+        readonly PlanTool planTool;
         string note = "";
 
         EditSession Session => app.Session;
@@ -34,6 +35,7 @@ namespace ThermalAirflow
             right = root.Put(new ScrollView(), "panel", "right", "tall");
             highlight = new Material(shader);
             cube = ApartmentMeshes.WallBox(0, 0, 1, 1, 1);
+            planTool = new PlanTool(app, tags, highlight, cube);
             Session.Changed += Build;
             Session.SelectionChanged += Build;
         }
@@ -42,6 +44,7 @@ namespace ThermalAirflow
         {
             Session.Changed -= Build;
             Session.SelectionChanged -= Build;
+            planTool.Dispose();
             UnityEngine.Object.Destroy(highlight);
             UnityEngine.Object.Destroy(cube);
         }
@@ -54,7 +57,16 @@ namespace ThermalAirflow
             left.Show(visible);
             right.Show(visible);
             pressing = dragging = false;
+            planTool.Stop();
+            app.orbitCamera.SetPlan(visible && plan, app.InnerBounds);
             Build();
+        }
+
+        /// <summary>Switches between the 3D view and the plan from above.</summary>
+        public void ShowPlan(bool on)
+        {
+            plan = on;
+            Show(shown);
         }
 
         void Build()
@@ -75,6 +87,7 @@ namespace ThermalAirflow
         {
             Apartment a = Session.Apartment;
             Selection now = Session.Selected;
+            left.Choice(new[] { "3D view", "Plan" }, plan ? 1 : 0, i => ShowPlan(i == 1));
             VisualElement steps = left.Put(new VisualElement(), "group");
             Button undo = steps.Put(new Button(Session.Undo) { text = "Undo", focusable = false }, "choice");
             Button redo = steps.Put(new Button(Session.Redo) { text = "Redo", focusable = false }, "choice");
@@ -246,7 +259,8 @@ namespace ThermalAirflow
                 case SelectionKind.Thing: ThingFields(Session.SelectedThing); break;
                 default:
                     right.Text(a.name, "title");
-                    right.Text("Click a room, wall, window or device to change it. Drag devices and furniture to move them.", "quiet", "block");
+                    right.Text(plan ? "Drag on empty ground to draw a room. Drag walls, windows, rooms and devices to move them. Click one to type its size."
+                        : "Click a room, wall, window or device to change it. Drag devices and furniture to move them.", "quiet", "block");
                     right.Field("Starting temperature (°C)", a.startTemperature, v => Session.Do(x => x.startTemperature = Mathf.Clamp(v, -50, 60)));
                     right.Field("Outdoors (°C)", a.outdoorTemperature, v => Session.Do(x => x.outdoorTemperature = Mathf.Clamp(v, -50, 60)));
                     right.Field("Neighbours (°C)", a.neighbourTemperature, v => Session.Do(x => x.neighbourTemperature = Mathf.Clamp(v, -50, 60)));
@@ -456,7 +470,9 @@ namespace ThermalAirflow
                     }
                 }
             }
-            foreach (Sensor sensor in Session.Apartment.sensors) Tag($"Sensor: {sensor.name}", sensor.position);
+            // On the plan, names are in the middle of the rooms, so a sensor there gets its label a little lower.
+            Vector3 lower = plan ? new Vector3(0, 0, -0.5f) : Vector3.zero;
+            foreach (Sensor sensor in Session.Apartment.sensors) Tag($"Sensor: {sensor.name}", sensor.position + lower);
         }
 
         /// <summary>Called every frame. Returns whether the pointer belongs to the editor, so the camera stays put.</summary>
@@ -465,6 +481,12 @@ namespace ThermalAirflow
             Vector3 mouse = Input.mousePosition;
             foreach ((Label label, Vector3 place) in labels) label.PlaceAt(panel, place, camera);
 
+            if (plan)
+            {
+                bool busy = planTool.Tick(ray, overPanel, panel);
+                DrawSelected(Matrix4x4.identity);
+                return busy;
+            }
             if (Input.GetMouseButtonDown(0) && !overPanel)
             {
                 pressing = true;
@@ -485,11 +507,15 @@ namespace ThermalAirflow
                 pressing = dragging = false;
             }
 
-            Matrix4x4 shift = dragging ? Matrix4x4.Translate(by) : Matrix4x4.identity;
+            DrawSelected(dragging ? Matrix4x4.Translate(by) : Matrix4x4.identity);
+            return dragging;
+        }
+
+        void DrawSelected(Matrix4x4 shift)
+        {
             var settings = new RenderParams(highlight) { shadowCastingMode = ShadowCastingMode.Off };
             foreach (Matrix4x4 box in ApartmentPicker.Boxes(Session.Apartment, app.Layout, Session.Selected))
                 Graphics.RenderMesh(settings, cube, 0, shift * box);
-            return dragging;
         }
 
         static bool OnLevel(Ray ray, float height, out Vector3 point)
@@ -499,13 +525,6 @@ namespace ThermalAirflow
             return distance > 0 && distance < 200;
         }
 
-        void Drop(Vector3 by) => Session.DoThing((a, thing) =>
-        {
-            Vector3 target = ApartmentEdit.Middle(thing) + by;
-            if (ApartmentEdit.RoomAt(ApartmentLayout.Build(a), new Vector2(target.x, target.z)) < 0)
-                throw new LayoutException("Drop it inside a room.");
-            if (thing is AirConditioner || thing is HeatSource { water: > 0 }) ApartmentEdit.PutOnWall(a, thing, target);
-            else ApartmentEdit.Move(thing, by);
-        });
+        void Drop(Vector3 by) => Session.DoThing((a, thing) => ApartmentEdit.Drop(a, thing, by));
     }
 }

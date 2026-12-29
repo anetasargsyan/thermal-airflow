@@ -20,9 +20,10 @@ You arrive in a sample apartment with the heating on.
 
 ## Build your home
 
-1. Choose **Start new**. You get one empty room. What you had open is saved first.
-2. Click a wall and type its length. The opposite wall follows. Click the floor to set the ceiling height.
-3. With a wall selected, choose **Add a room behind this wall**. Repeat until all rooms are there.
+1. Choose **Start new**. You see one empty room from above, on the **Plan**. What you had open is saved first.
+2. Drag the walls until the room has the right size, or click a wall and type its length. Drag on the empty ground to draw
+   the next room. Rooms that touch share a wall. Drag the middle of a room to move it.
+3. Switch between **Plan** and **3D view** whenever you like. Click a floor to set the ceiling height.
 4. Click a selected wall again to pick one stretch of it. Under **Add here**, choose a window or door, then type its size,
    its height from the floor and its distance from the corner.
 5. Set the wall type and what is behind each wall: outdoors, a neighbour or an unheated space. This decides how much heat
