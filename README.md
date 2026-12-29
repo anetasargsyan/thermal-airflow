@@ -20,12 +20,17 @@ You arrive in a sample apartment with the heating on.
 
 ## Build your home
 
-1. Choose **Start new**. You get one empty room. What you had open is saved first.
-2. Click a wall and type its length. The opposite wall follows. Click the floor to set the ceiling height.
-3. With a wall selected, choose **Add a room behind this wall**. Repeat until all rooms are there.
-4. Click a selected wall again to pick one stretch of it. Under **Add here**, choose a window or door, then type its size,
-   its height from the floor and its distance from the corner.
-5. Set the wall type and what is behind each wall: outdoors, a neighbour or an unheated space. This decides how much heat
+1. Choose **Start new**. You see one empty room from above, on the **Plan**. What you had open is saved first.
+2. Drag the walls until the room has the right size, or click a wall and type its length. Drag on the empty ground to draw
+   the next room. Rooms that touch share a wall. Drag the middle of a room to move it.
+3. Switch between **Plan** and **3D view** whenever you like. Click a floor to set the ceiling height.
+4. Click a wall where you want a window, door, radiator or air conditioner, and choose it under **Add here**. It goes to the
+   nearest spot where it fits. Drag it along the wall, or type its size, its height from the floor and its distance from the
+   corner.
+5. For a heated floor, click the room, then choose **Add** and **Heated floor**. Drag the middle of the red coils to move
+   them and the edges to change their size, or type the numbers. It starts warm. To see
+   how long it takes to warm up, usually an hour or two, switch off **Already warm at the start** and choose **20×** in **Simulate**.
+6. Set the wall type and what is behind each wall: outdoors, a neighbour or an unheated space. This decides how much heat
    you lose.
 
 If a change doesn't fit, the panel says why and nothing happens. **Undo** takes back any change. For a house with several
@@ -33,7 +38,8 @@ storeys, build each one separately.
 
 ## Find a place for the air conditioner
 
-1. In **Edit**, choose **Add**, then **Air conditioner**, and type its heating and cooling power from the maker's data sheet.
+1. In **Edit**, click a wall, choose **Air conditioner** under **Add here**, and type its heating and cooling power from the
+   maker's data sheet.
    Without this step, a common unit is used.
 2. In **Compare**, **AC position** is already chosen. Click the walls where the unit could hang, or choose
    **Suggest places on outer walls**.
