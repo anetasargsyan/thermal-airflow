@@ -27,10 +27,13 @@ You arrive in a sample apartment with the heating on.
 4. Click a wall where you want a window, door, radiator or air conditioner, and choose it under **Add here**. It goes to the
    nearest spot where it fits. Drag it along the wall, or type its size, its height from the floor and its distance from the
    corner.
-5. For a heated floor, click the room, then choose **Add** and **Heated floor**. Drag the middle of the red coils to move
+5. To take a wall away, click it and choose **Remove this wall**. For part of it, click the wall again and choose **Remove this
+   stretch**. Air then passes freely, between rooms or to the outdoors. **Put the wall back** brings it back. **Make it all
+   windows** fills the wall with glass from floor to ceiling.
+6. For a heated floor, click the room, then choose **Add** and **Heated floor**. Drag the middle of the red coils to move
    them and the edges to change their size, or type the numbers. It starts warm. To see
    how long it takes to warm up, usually an hour or two, switch off **Already warm at the start** and choose **20×** in **Simulate**.
-6. Set the wall type and what is behind each wall: outdoors, a neighbour or an unheated space. This decides how much heat
+7. Set the wall type and what is behind each wall: outdoors, a neighbour or an unheated space. This decides how much heat
    you lose.
 
 If a change doesn't fit, the panel says why and nothing happens. **Undo** takes back any change. For a house with several
