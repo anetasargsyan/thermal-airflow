@@ -25,6 +25,9 @@ namespace ThermalAirflow
         Vector2 from;
         float start;
 
+        /// <summary>Where a wall was clicked last, just inside its room.</summary>
+        public Vector3? Spot { get; private set; }
+
         EditSession Session => app.Session;
 
         public PlanTool(SimulatorApp app, VisualElement tags, Material highlight, Mesh cube)
@@ -61,6 +64,7 @@ namespace ThermalAirflow
             {
                 pressed = mouse;
                 from = at;
+                Spot = null;
                 Hold(ray, at);
             }
             if (grip == Grip.None) return false;
@@ -96,6 +100,9 @@ namespace ThermalAirflow
             if (ApartmentEdit.WallAt(app.Layout, at) is var (room, side, along))
             {
                 int piece = PieceAt(room, side, along);
+                LayoutSide wall = app.Layout[room].Sides[side];
+                Vector2 spot = wall.Start + wall.Direction * along - wall.Outward * 0.1f;
+                Spot = new Vector3(spot.x, 0, spot.y);
                 Piece source = Session.Apartment.rooms[room].sides[side].pieces[piece];
                 grip = source.IsOpening ? Grip.Opening : Grip.Wall;
                 held = source.IsOpening ? Selection.OfPiece(room, side, piece) : Selection.OfSide(room, side);
@@ -165,10 +172,9 @@ namespace ThermalAirflow
                     LayoutSide side = layout[held.Room].Sides[held.Side];
                     List<Piece> pieces = side.Source.pieces;
                     float width = pieces[held.Piece].width;
-                    float before = held.Piece > 0 && !pieces[held.Piece - 1].IsOpening ? pieces[held.Piece - 1].width : 0;
-                    float after = held.Piece + 1 < pieces.Count && !pieces[held.Piece + 1].IsOpening ? pieces[held.Piece + 1].width : 0;
+                    (float least, float most) = ApartmentEdit.OpeningRange(side.Source, held.Piece);
                     float to = Mathf.Round((start + Vector2.Dot(at - from, side.Direction)) * 20) / 20;
-                    to = Mathf.Clamp(to, start - before, start + after);
+                    to = Mathf.Clamp(to, least, most);
                     Vector2 low = side.Start + side.Direction * to;
                     return (x => ApartmentEdit.MoveOpening(x, held.Room, held.Side, held.Piece, to),
                         Around(low, low + side.Direction * width + side.Outward * side.Pieces.Max(p => p.Wall.Thickness)),

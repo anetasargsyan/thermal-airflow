@@ -20,7 +20,10 @@ namespace ThermalAirflow
         readonly Mesh cube;
         readonly ScenarioStore store;
         Vector3 pressed, dragFrom, dragTo;
-        bool pressing, dragging, plan;
+        bool pressing, dragging, sliding, plan;
+        float slideFrom, slideTo;
+        /// <summary>Where a wall was clicked last, on the side the user looked at. New things go near it.</summary>
+        Vector3? clicked;
         readonly PlanTool planTool;
         string note = "";
 
@@ -56,7 +59,7 @@ namespace ThermalAirflow
             shown = visible;
             left.Show(visible);
             right.Show(visible);
-            pressing = dragging = false;
+            pressing = dragging = sliding = false;
             planTool.Stop();
             app.orbitCamera.SetPlan(visible && plan, app.InnerBounds);
             Build();
@@ -97,7 +100,11 @@ namespace ThermalAirflow
             var list = left.Put(new ScrollView(), "list");
             void Item(string text, bool selected, Selection target)
             {
-                var button = new Button(() => Session.Selected = target) { text = text, focusable = false };
+                var button = new Button(() =>
+                {
+                    clicked = null;
+                    Session.Selected = target;
+                }) { text = text, focusable = false };
                 button.AddToClassList("item");
                 button.EnableInClassList("selected", selected);
                 list.Add(button);
@@ -108,7 +115,7 @@ namespace ThermalAirflow
             foreach (object thing in ApartmentEdit.Things(a))
                 Item(Name(thing), now.Kind == SelectionKind.Thing && now.Thing == index, Selection.OfThing(index++));
 
-            left.Pick("Add", new[] { "Choose...", "Furniture", "Fan", "Air conditioner", "Radiator", "Electric heater", "Sensor" }, 0, i => { if (i > 0) AddThing(i); });
+            left.Pick("Add", new[] { "Choose...", "Furniture", "Fan", "Air conditioner", "Radiator", "Electric heater", "Sensor" }, 0, i => { if (i > 0) AddThing(i, null); });
             left.Text("Scenario", "quiet");
             left.TextInput("Name", a.name, name => Session.Do(x => x.name = name.Trim() == "" ? "Apartment" : name.Trim()));
             VisualElement files = left.Put(new VisualElement(), "group");
@@ -189,7 +196,8 @@ namespace ThermalAirflow
             Sensor sensor => $"Sensor: {sensor.name}", _ => ""
         };
 
-        void AddThing(int kind)
+        /// <param name="wall">Where to hang it, or null for the middle of the room.</param>
+        void AddThing(int kind, Vector3? wall)
         {
             Selection now = Session.Selected;
             int home = now.InRoom ? now.Room : 0;
@@ -203,8 +211,7 @@ namespace ThermalAirflow
                     case 1: a.furniture.Add((Furniture)(added = new Furniture { position = at - new Vector3(0.5f, 0, 0.3f), size = new Vector3(1, 0.8f, 0.6f) })); break;
                     case 2: a.fans.Add((Fan)(added = new Fan { position = at + Vector3.up })); break;
                     case 3:
-                        var unit = new AirConditioner { position = new Vector3(0, 2.2f, 0) };
-                        ApartmentEdit.PutOnWall(a, unit, at);
+                        AirConditioner unit = AcPlaces.Hang(a, AcPlaces.Model(a, int.MaxValue), wall ?? at);
                         a.airConditioners.Add(unit);
                         added = unit;
                         break;
@@ -216,7 +223,7 @@ namespace ThermalAirflow
                         source.position = new Vector3(0, 0.1f, 0);
                         source.thermostat = true;
                         source.sensor = at + Vector3.up * 1.2f;
-                        ApartmentEdit.PutOnWall(a, source, at);
+                        ApartmentEdit.PutOnWall(a, source, wall ?? at);
                         a.heatSources.Add(source);
                         added = source;
                         break;
@@ -224,6 +231,38 @@ namespace ThermalAirflow
                 }
             });
             if (done) Session.Selected = Selection.OfThing(ApartmentEdit.Things(Session.Apartment).ToList().IndexOf(added));
+        }
+
+        /// <summary>A choice of everything that can go on this wall. It goes near the last click, or else in the middle.</summary>
+        void AddToWall(Selection s)
+        {
+            LayoutSide side = app.Layout[s.Room].Sides[s.Side];
+            Piece piece = s.Kind == SelectionKind.Piece ? side.Source.pieces[s.Piece] : null;
+            float along = piece == null ? side.Length / 2 : side.Source.pieces.TakeWhile(p => p != piece).Sum(p => p.width) + piece.width / 2;
+            Vector2 middle = side.Start + side.Direction * along - side.Outward * 0.1f;
+            var place = new Vector3(middle.x, 0, middle.y);
+            if (clicked is { } spot)
+            {
+                Vector2 from = new Vector2(spot.x, spot.z) - side.Start;
+                float there = Vector2.Dot(from, side.Direction), away = Vector2.Dot(from, side.Outward);
+                float thickness = side.Pieces.Count == 0 ? 0.5f : side.Pieces.Max(p => p.Wall.Thickness);
+                if (there >= 0 && there <= side.Length && away > -0.2f && away < thickness + 0.2f) (along, place) = (there, spot);
+            }
+            string[] devices = side.Source.ownedByOtherRoom ? new[] { "Air conditioner", "Radiator" }
+                : Library.Openings.Select(o => o.Name).Append("Air conditioner").Append("Radiator").ToArray();
+            int openings = devices.Length - 2;
+            right.Pick("Add here", devices.Prepend("Choose..."), 0, i =>
+            {
+                if (i == 0) return;
+                if (i > openings)
+                {
+                    AddThing(i - openings + 2, place);
+                    return;
+                }
+                int added = -1;
+                if (Session.Do(a => added = ApartmentEdit.AddOpeningNear(a, s.Room, s.Side, Library.Openings[i - 1].Id, along)))
+                    Session.Selected = Selection.OfPiece(s.Room, s.Side, added);
+            });
         }
 
         static Vector2 Middle(LayoutRoom room)
@@ -324,9 +363,11 @@ namespace ThermalAirflow
             right.Field("Total length (m)", side.Length, v => Session.Do(a => ApartmentEdit.SetLength(a, s.Room, s.Side, v)));
             if (side.ownedByOtherRoom)
             {
+                AddToWall(s);
                 right.Text("This wall belongs to the room next door. Click the wall there to change its pieces.", "quiet", "block");
                 return;
             }
+            AddToWall(s);
             right.Text("Pieces, left to right from inside", "quiet");
             for (int i = 0; i < side.pieces.Count; i++)
             {
@@ -360,10 +401,7 @@ namespace ThermalAirflow
             {
                 WallField(p.wall, s, s.Piece);
                 BehindField("Behind it", p.otherSide, (a, v) => a.rooms[s.Room].sides[s.Side].pieces[s.Piece].otherSide = v);
-                right.Pick("Add here", Library.Openings.Select(o => o.Name).Prepend("Choose..."), 0, i =>
-                {
-                    if (i > 0) Session.Do(a => ApartmentEdit.AddOpening(a, s.Room, s.Side, s.Piece, Library.Openings[i - 1].Id));
-                });
+                AddToWall(s);
                 right.Press("Split in two", () => Session.Do(a => ApartmentEdit.SplitWall(a, s.Room, s.Side, s.Piece)));
                 right.Press("Join to the wall beside it", () => Session.Do(a => ApartmentEdit.RemovePiece(a, s.Room, s.Side, s.Piece)));
                 return;
@@ -372,6 +410,7 @@ namespace ThermalAirflow
             right.Field("Height from floor (m)", p.sill, v => Set(x => x.sill = v));
             float start = side.pieces.Take(s.Piece).Sum(x => x.width);
             right.Field("From the left corner (m)", start, v => Session.Do(a => ApartmentEdit.MoveOpening(a, s.Room, s.Side, s.Piece, v)));
+            right.Text("Drag it to slide it along the wall.", "quiet", "block");
             right.Text($"Wall below {p.sill:0.00} m, above {Mathf.Max(0, room.ceilingHeight - p.sill - p.height):0.00} m", "quiet", "block");
             OpeningType type = Library.Opening(p.opening);
             List<OpeningType> types = Library.Openings.Where(o => o.Kind == type.Kind).ToList();
@@ -483,6 +522,7 @@ namespace ThermalAirflow
 
             if (plan)
             {
+                if (Input.GetMouseButtonUp(0) && !overPanel) clicked = planTool.Spot;
                 bool busy = planTool.Tick(ray, overPanel, panel);
                 DrawSelected(Matrix4x4.identity);
                 return busy;
@@ -495,20 +535,61 @@ namespace ThermalAirflow
                 Selection hit = ApartmentPicker.Pick(Session.Apartment, app.Layout, ray, Session.Selected);
                 dragging = thing != null && hit.Kind == SelectionKind.Thing && hit.Thing == Session.Selected.Thing && OnLevel(ray, ApartmentEdit.Middle(thing).y, out dragFrom);
                 dragTo = dragFrom;
+                sliding = hit.Kind == SelectionKind.Piece && hit.Equals(Session.Selected) && Opening != null && AlongWall(ray, out slideFrom);
+                slideTo = slideFrom;
             }
+            if (sliding && AlongWall(ray, out float slid)) slideTo = slid;
             if (dragging && OnLevel(ray, dragFrom.y, out Vector3 point)) dragTo = point;
             Vector3 by = dragTo - dragFrom;
             by = new Vector3(Mathf.Round(by.x / Snap) * Snap, 0, Mathf.Round(by.z / Snap) * Snap);
+            float start = 0, to = 0;
+            Selection s = Session.Selected;
+            if (sliding)
+            {
+                LayoutSide wall = app.Layout[s.Room].Sides[s.Side];
+                (float least, float most) = ApartmentEdit.OpeningRange(wall.Source, s.Piece);
+                start = wall.Source.pieces.Take(s.Piece).Sum(p => p.width);
+                to = Mathf.Clamp(Mathf.Round((start + slideTo - slideFrom) / Snap) * Snap, least, most);
+                by = new Vector3(wall.Direction.x, 0, wall.Direction.y) * (to - start);
+            }
             if (pressing && Input.GetMouseButtonUp(0))
             {
                 bool click = (mouse - pressed).magnitude < ClickPixels;
                 if (dragging && !click) Drop(by);
-                else if (click && !overPanel) Session.Selected = ApartmentPicker.Pick(Session.Apartment, app.Layout, ray, Session.Selected);
-                pressing = dragging = false;
+                else if (sliding && !click) Session.Do(a => ApartmentEdit.MoveOpening(a, s.Room, s.Side, s.Piece, to));
+                else if (click && !overPanel)
+                {
+                    clicked = AcPlaces.Clicked(Session.Apartment, app.Layout, ray);
+                    Session.Selected = ApartmentPicker.Pick(Session.Apartment, app.Layout, ray, Session.Selected);
+                }
+                pressing = dragging = sliding = false;
             }
 
-            DrawSelected(dragging ? Matrix4x4.Translate(by) : Matrix4x4.identity);
-            return dragging;
+            DrawSelected(dragging || sliding ? Matrix4x4.Translate(by) : Matrix4x4.identity);
+            return dragging || sliding;
+        }
+
+        /// <summary>The selected window or door, or null.</summary>
+        Piece Opening
+        {
+            get
+            {
+                Selection s = Session.Selected;
+                if (s.Kind != SelectionKind.Piece) return null;
+                Piece piece = Session.Apartment.rooms[s.Room].sides[s.Side].pieces[s.Piece];
+                return piece.IsOpening ? piece : null;
+            }
+        }
+
+        /// <summary>How far along the selected wall the pointer is.</summary>
+        bool AlongWall(Ray ray, out float along)
+        {
+            LayoutSide side = app.Layout[Session.Selected.Room].Sides[Session.Selected.Side];
+            var plane = new Plane(new Vector3(side.Outward.x, 0, side.Outward.y), new Vector3(side.Start.x, 0, side.Start.y));
+            bool hit = plane.Raycast(ray, out float distance) && distance < 200;
+            Vector3 point = ray.GetPoint(distance);
+            along = Vector2.Dot(new Vector2(point.x, point.z) - side.Start, side.Direction);
+            return hit;
         }
 
         void DrawSelected(Matrix4x4 shift)

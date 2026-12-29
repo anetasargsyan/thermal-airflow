@@ -55,6 +55,47 @@ namespace ThermalAirflow
             return places.OrderByDescending(p => p.free).Select(p => p.point).ToList();
         }
 
+        /// <summary>A copy of the unit on the wall nearest to a point, moved along it to the nearest stretch without windows or doors.</summary>
+        public static AirConditioner Hang(Apartment a, AirConditioner model, Vector3 point)
+        {
+            var unit = JsonUtility.FromJson<AirConditioner>(JsonUtility.ToJson(model));
+            ApartmentEdit.PutOnWall(a, unit, point);
+            List<LayoutRoom> layout = ApartmentLayout.Build(a);
+            int home = Home(layout, unit);
+            unit.position.y = Mathf.Min(unit.position.y, layout[home].Source.ceilingHeight - unit.height / 2 - FromCeiling);
+            foreach (LayoutSide side in layout[home].Sides)
+            {
+                if (!Behind(side, unit, out float along)) continue;
+                // A shared wall has its windows and doors on the side of the room that owns it.
+                var taken = Blocks(side, unit).Select(p => (low: p.Along, high: p.Along + p.Width)).ToList();
+                if (side.Source.ownedByOtherRoom)
+                    foreach (LayoutSide other in layout.Where((_, i) => i != home).SelectMany(r => r.Sides))
+                    {
+                        if (other.Source.ownedByOtherRoom || !ApartmentEdit.Faces(side, other)) continue;
+                        float gap = Vector2.Dot(other.Start - side.Start, side.Outward);
+                        if (gap < 0 || gap > other.Pieces.Max(p => p.Wall.Thickness) + 0.02f) continue;
+                        float end = ApartmentEdit.Along(side, other).high;
+                        taken.AddRange(Blocks(other, unit).Select(p => (end - p.Along - p.Width, end - p.Along)));
+                    }
+                float from = 0, best = 0, away = float.MaxValue;
+                foreach ((float low, float high) in taken.OrderBy(t => t.low).Append((side.Length, side.Length)))
+                {
+                    if (low - from >= unit.width)
+                    {
+                        float at = Mathf.Clamp(along, from + unit.width / 2, low - unit.width / 2);
+                        if (Mathf.Abs(at - along) < away) (best, away) = (at, Mathf.Abs(at - along));
+                    }
+                    from = Mathf.Max(from, high);
+                }
+                if (away == float.MaxValue)
+                    throw new LayoutException($"{unit.name} is {unit.width:F2} m wide and doesn't fit on this wall between the windows and doors.");
+                Vector2 place = side.Start + side.Direction * best;
+                unit.position = new Vector3(ApartmentEdit.Round(place.x), unit.position.y, ApartmentEdit.Round(place.y));
+                break;
+            }
+            return unit;
+        }
+
         /// <summary>Whether two places are so close that comparing them says nothing.</summary>
         public static bool Same(AirConditioner a, AirConditioner b) =>
             Vector3.Dot(a.direction, b.direction) > 0.5f && Vector3.Distance(a.position, b.position) < Near;

@@ -164,6 +164,41 @@ namespace ThermalAirflow
             DropEmpty(s);
         }
 
+        /// <summary>Puts a window or door on a wall where it fits, as near as possible to a place along it. Returns its index.</summary>
+        public static int AddOpeningNear(Apartment a, int room, int side, string type, float along)
+        {
+            Side s = Own(a, room, side);
+            float width = Library.Opening(type).Width, start = 0, longest = 0, best = 0, away = float.MaxValue;
+            int piece = -1;
+            for (int i = 0; i < s.pieces.Count; start += s.pieces[i++].width)
+            {
+                Piece p = s.pieces[i];
+                if (p.IsOpening) continue;
+                longest = Mathf.Max(longest, p.width);
+                if (p.width < width - 1e-4f) continue;
+                float at = Mathf.Clamp(Mathf.Round((along - width / 2) * 20) / 20, start, Mathf.Max(start, start + p.width - width));
+                // No slivers of wall beside a window.
+                if (at - start < Shortest) at = start;
+                else if (start + p.width - width - at < Shortest) at = start + p.width - width;
+                float distance = Mathf.Abs(at + width / 2 - along);
+                if (distance < away) (piece, best, away) = (i, at, distance);
+            }
+            if (piece < 0)
+                throw new LayoutException($"{Library.Opening(type).Name} is {width:F2} m wide and doesn't fit on this wall. The longest free stretch is {longest:F2} m.");
+            AddOpening(a, room, side, piece, type);
+            int added = s.pieces.FindIndex(piece, p => p.IsOpening);
+            Piece opening = s.pieces[added];
+            MoveOpening(a, room, side, added, best);
+            return s.pieces.IndexOf(opening);
+        }
+
+        /// <summary>Between which distances from the start of its side a window or door can slide.</summary>
+        public static (float low, float high) OpeningRange(Side side, int piece)
+        {
+            float start = side.pieces.Take(piece).Sum(p => p.width);
+            return (start - BesideWall(side, piece, -1), start + BesideWall(side, piece, 1));
+        }
+
         /// <summary>Slides a window or door between the pieces beside it. Distance is from the start of the side.</summary>
         public static void MoveOpening(Apartment a, int room, int side, int piece, float along)
         {
@@ -367,7 +402,12 @@ namespace ThermalAirflow
         {
             Vector3 target = Middle(thing) + by;
             if (RoomAt(ApartmentLayout.Build(a), Flat(target)) < 0) throw new LayoutException("Drop it inside a room.");
-            if (thing is AirConditioner || thing is HeatSource { water: > 0 }) PutOnWall(a, thing, target);
+            if (thing is AirConditioner unit)
+            {
+                AirConditioner hung = AcPlaces.Hang(a, unit, target);
+                (unit.position, unit.direction) = (hung.position, hung.direction);
+            }
+            else if (thing is HeatSource { water: > 0 }) PutOnWall(a, thing, target);
             else Move(thing, by);
         }
 

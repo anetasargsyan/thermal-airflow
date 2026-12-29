@@ -59,6 +59,8 @@ Units are metres, seconds, °C and watts. Fan and AC flow is in m³/h.
 - **Plan** (`PlanTool.cs`, `ApartmentEditPlan.cs`) shows the rooms from above. Dragging there draws rooms and moves walls,
   windows, rooms and devices. Edges snap to other walls, and rooms that touch share one wall, owned by the longer side. A
   dragged wall changes only the rooms on both sides of it, unlike a typed length.
+- **Add here** puts a window, door or device on the clicked wall, in the free spot nearest to the click
+  (`ApartmentEdit.AddOpeningNear`, `AcPlaces.Hang`). A selected window, door or device can be dragged.
 - A wall that gets longer takes the opposite wall and the rooms behind it along. A wider window takes its width from the
   wall beside it.
 - What you have open, including the view and the speed, is kept in the browser and comes back on the next visit. The air

@@ -24,8 +24,9 @@ You arrive in a sample apartment with the heating on.
 2. Drag the walls until the room has the right size, or click a wall and type its length. Drag on the empty ground to draw
    the next room. Rooms that touch share a wall. Drag the middle of a room to move it.
 3. Switch between **Plan** and **3D view** whenever you like. Click a floor to set the ceiling height.
-4. Click a selected wall again to pick one stretch of it. Under **Add here**, choose a window or door, then type its size,
-   its height from the floor and its distance from the corner.
+4. Click a wall where you want a window, door, radiator or air conditioner, and choose it under **Add here**. It goes to the
+   nearest spot where it fits. Drag it along the wall, or type its size, its height from the floor and its distance from the
+   corner.
 5. Set the wall type and what is behind each wall: outdoors, a neighbour or an unheated space. This decides how much heat
    you lose.
 
@@ -34,7 +35,8 @@ storeys, build each one separately.
 
 ## Find a place for the air conditioner
 
-1. In **Edit**, choose **Add**, then **Air conditioner**, and type its heating and cooling power from the maker's data sheet.
+1. In **Edit**, click a wall, choose **Air conditioner** under **Add here**, and type its heating and cooling power from the
+   maker's data sheet.
    Without this step, a common unit is used.
 2. In **Compare**, **AC position** is already chosen. Click the walls where the unit could hang, or choose
    **Suggest places on outer walls**.

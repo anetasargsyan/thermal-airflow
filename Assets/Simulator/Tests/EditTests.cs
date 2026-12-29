@@ -324,5 +324,61 @@ namespace ThermalAirflow.Tests
             Assert.AreEqual((0, 2), ApartmentEdit.WallAt(layout, new Vector2(outside - 0.05f, 1)) is var (r, s, _) ? (r, s) : (-1, -1));
             Assert.IsNull(ApartmentEdit.WallAt(layout, new Vector2(2, 2)));
         }
+
+        // ---- Adding on a wall ----
+
+        [TestCase(0.1f, 0f)]
+        [TestCase(1.7f, 1.25f)]
+        [TestCase(2f, 1.55f)]
+        [TestCase(3.95f, 3.1f)]
+        public void AWindowGoesWhereTheWallWasClicked(float click, float start)
+        {
+            int added = -1;
+            Apartment a = ApartmentEdit.Apply(SampleApartment.Empty(), e => added = ApartmentEdit.AddOpeningNear(e, 0, 0, "Window_Euro_PVC_One_Sash", click));
+            Side side = a.rooms[0].sides[0];
+            Assert.IsTrue(side.pieces[added].IsOpening);
+            Assert.AreEqual(start, side.pieces.Take(added).Sum(p => p.width), 1e-3f);
+            Assert.AreEqual(4, side.Length, 1e-3f);
+            Assert.IsTrue(side.pieces.All(p => p.width >= ApartmentEdit.Shortest));
+        }
+
+        [Test]
+        public void ASecondWindowGoesBesideTheFirst()
+        {
+            int added = -1;
+            Apartment a = ApartmentEdit.Apply(SampleApartment.Empty(), e =>
+            {
+                ApartmentEdit.AddOpeningNear(e, 0, 0, "Window_Euro_PVC_Two_Sash", 2);
+                added = ApartmentEdit.AddOpeningNear(e, 0, 0, "Window_Euro_PVC_One_Sash", 2.1f);
+            });
+            Assert.AreEqual(2.75f, a.rooms[0].sides[0].pieces.Take(added).Sum(p => p.width), 1e-3f);
+            StringAssert.Contains("longest free stretch", Assert.Throws<LayoutException>(() =>
+                ApartmentEdit.Apply(a, e => ApartmentEdit.AddOpeningNear(e, 0, 0, "Window_Euro_PVC_Two_Sash", 2))).Message);
+        }
+
+        [Test]
+        public void AnAirConditionerAvoidsDoorsOnBothSidesOfAWall()
+        {
+            float x = 4 + Wall("E2");
+            Apartment a = ApartmentEdit.Apply(SampleApartment.Empty(), e =>
+            {
+                ApartmentEdit.DrawRoom(e, new Vector2(x, 0), new Vector2(x + 3, 4), "E2");
+                int door = ApartmentEdit.AddOpeningNear(e, 0, 2, "Door_Balcony_PVC", 3);
+                e.rooms[0].sides[2].pieces[door].height = 2.5f;
+            });
+            Side wall = a.rooms[0].sides[2];
+            LayoutSide side = Layout(a, 0).Sides[2];
+            int opening = wall.pieces.FindIndex(p => p.IsOpening);
+            float middle = wall.pieces.Take(opening).Sum(p => p.width) + 0.45f;
+            Vector2 door = side.Start + side.Direction * middle;
+            var model = new AirConditioner { position = new Vector3(0, 2.2f, 0) };
+            foreach (float inside in new[] { -0.1f, Wall("E2") + 0.1f })
+            {
+                Vector2 at = door + side.Outward * inside;
+                AirConditioner unit = AcPlaces.Hang(a, model, new Vector3(at.x, 0, at.y));
+                Assert.GreaterOrEqual(Mathf.Abs(unit.position.z - door.y), 0.45f + model.width / 2 - 1e-3f);
+                Assert.AreEqual(inside < 0 ? 4 : x, unit.position.x, 1e-3f, "On the side that was clicked");
+            }
+        }
     }
 }

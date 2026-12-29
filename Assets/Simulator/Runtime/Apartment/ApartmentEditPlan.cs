@@ -147,10 +147,10 @@ namespace ThermalAirflow
             side.pieces = Side.Shared(length).pieces;
         }
 
-        static bool Faces(LayoutSide a, LayoutSide b) => Vector2.Dot(a.Outward, b.Outward) < -0.5f;
+        internal static bool Faces(LayoutSide a, LayoutSide b) => Vector2.Dot(a.Outward, b.Outward) < -0.5f;
 
         /// <summary>Where another side starts and ends, measured along this one.</summary>
-        static (float low, float high) Along(LayoutSide side, LayoutSide other)
+        internal static (float low, float high) Along(LayoutSide side, LayoutSide other)
         {
             float a = Vector2.Dot(other.Start - side.Start, side.Direction), b = Vector2.Dot(other.End - side.Start, side.Direction);
             return (Mathf.Min(a, b), Mathf.Max(a, b));
